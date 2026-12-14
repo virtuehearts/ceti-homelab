@@ -70,13 +70,13 @@ and files a weekly report every Day 7. One sim day is three minutes.
 | | |
 |---|---|
 | ![Live habitat](docs/screenshots/01-live-habitat.png) | ![Virtual CETI laptop](docs/screenshots/02-virtual-laptop-console.png) |
-| Live habitat — Mya pops up over the 3D garden with updates and action prompts | The virtual CETI laptop — terminal, Mya/Qwen runtime, telemetry |
+| Live habitat — Window Apartment in CETI World, Mya pops up over the 3D garden with updates and action prompts | The virtual CETI laptop — terminal, Mya/Qwen runtime, telemetry |
 | ![Sound engine rack](docs/screenshots/03-sound-engine-rack.png) | ![regula_core identity](docs/screenshots/04-regula-core-identity.png) |
+| Sound engine — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
+| ![CETI Workshop](docs/screenshots/06-winter-protocol-top.png) | ![Corner Café](docs/screenshots/07-corner-cafe.png) |
+| CETI Workshop — WebGL back-workshop scene with diagnostic bench, ESP32-C3 board and laptop | Corner Café — herb order counter; tap it to list a harvest to the marketplace |
 
 ![Economy panel: payback, Bitcoin treasury, upgrades](docs/screenshots/05-economy-treasury.png)
-
-![CETI Workshop: WebGL back-workshop scene with diagnostic bench and laptop](docs/screenshots/06-winter-protocol-top.png)
-| Sound engine VST rack — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
 
 ## The simulation in detail
 
@@ -157,8 +157,8 @@ Sovereign node — unlocking as the greenhouse actually reaches those
 moments. Mya's story choices have real effects (resilient vs
 high-output growth, riding out a blackout), every chapter is sealed
 on the chain, and the journal exports as JSON. Location cards
-(Window Apartment / CETI Workshop / Corner Café) jump between the
-habitat, the hardware bench, and the marketplace.
+(Window Apartment / CETI Workshop / Corner Café) switch the live
+3D scene — racks, back workshop, or order counter.
 
 **Bitcoin treasury and upgrades.** At payback, Mya proposes the
 split: store 50% of earnings in Bitcoin for future CETI projects,
@@ -203,7 +203,9 @@ web/plantlab/index.html       the simulation (single file)
 web/plantlab/chain.js         regula_core identity + chain (source)
 web/plantlab/ops.js           custodian ops: voice, lamps, marketplace
 web/plantlab/music_engine.js  six-mood analog synth (source)
-web/plantlab/rack.js          VST rack + EMU8000 emulation (source)
+web/plantlab/rack.js          sound engine rack + EMU8000 emulation (source)
+web/plantlab/world_engine.js  CETI World WebGL scenes (source)
+web/plantlab/story.js         Winter Protocol story mode (source)
 web/plantlab/audio/*.mp3      Mya-03 voice clips (25)
 ceti_controller/              CETI Python controller + tests (18/18)
 firmware/                     ESP32 MicroPython (v1 + 9-zone)
