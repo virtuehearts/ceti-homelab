@@ -125,7 +125,7 @@ function emuNoteOn(midi,presetKey,vel,holdSec){
 function el(html){const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstChild}
 function buildRack(){
  const sec=document.createElement('details');sec.className='panel accordion wide';sec.id='rackPanel';
- sec.innerHTML='<summary>SOUND ENGINE / VST RACK · ANALOG SYNTH + EMU8000</summary>'
+ sec.innerHTML='<summary>SOUND ENGINE</summary>'
  +'<div style="padding:12px 14px">'
  +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'
  +'<button id="rackModeAnalog" style="flex:1">ANALOG</button><button id="rackModeEmu" style="flex:1">EMU8000</button><button id="rackModeLayered" style="flex:1">LAYERED</button>'
