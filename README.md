@@ -97,7 +97,7 @@ the deployed page).
 
 The plantlab page has a VST-style rack panel (SOUND ENGINE / VST RACK)
 showing the soundtrack being made live: Unit 1 is the analog synth
-(EVE-style ambient: detuned saw/square pads through ladder-style filters,
+(six rotating moods — Deep Drift, Spiral, Pulse, Cathedral, Night Garden, Signal — detuned saw/square pads through ladder-style filters, spiral piano/string echoes,
 sparse EP motif, sub pulse, ship ambience), Unit 2 is an EMU8000 (AWE32)
 sample-synthesis emulation modelled on the awebridge design — 32 voices,
 per-voice resonant lowpass, envelopes, LFOs, reverb/chorus sends, voice
