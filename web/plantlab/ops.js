@@ -40,7 +40,7 @@ function playLine(name){
 }
 window.__playLine=playLine;
 /* ---------- grow lamps: 3 racks x two 20W lamps, board-controlled ---------- */
-const LAMP_W=20,LAMP_LUX=4500,KWH_CAD=0.13;
+let LAMP_W=20;const LAMP_LUX=4500,KWH_CAD=0.13;let TANK_CAP=5000,TANK_LOW=800;
 const LAMPS=[[true,true],[true,true],[true,true]];
 let lampManual=false,lampTarget=7500;
 const POW={wh:0,dayWh:0,day:1,lastH:0};
@@ -122,13 +122,37 @@ function buildLampBoard(){
 })();
 /* ---------- marketplace recoup simulation ---------- */
 const SETUP_COST=177.37,UNIT_G=10,UNIT_PRICE=5;
-const MKT={listings:[],sales:0,revenue:0,recouped:false};
+const MKT={listings:[],sales:0,revenue:0,recouped:false,saleDays:[],resDay:0,resCount:0};
+const ECON={btcPrice:140000,sats:0,fund:0,split:false,paybackDay:0,proposed:false,upgrades:{}};
+const UPGRADES=[
+ {id:'seeds',name:'Premium seed stock',cost:25,desc:'+20% harvest yield'},
+ {id:'lamps',name:'High-efficiency lamp boards',cost:40,desc:'20W → 14W per lamp, same light'},
+ {id:'reservoir',name:'10 L reservoir',cost:30,desc:'double the jug, half the refills'},
+ {id:'co2',name:'CO2 + climate kit',cost:60,desc:'faster growth, steadier health'}
+];
+const elecCost=()=>POW.wh/1000*KWH_CAD;
+const netPosition=()=>MKT.revenue-elecCost()-SETUP_COST;
+const weekRevenue=()=>{const day=1+Math.floor(S.h/24);return MKT.saleDays.filter(x=>x>day-7).length*UNIT_PRICE};
 function mktRender(){
  const el=$id('mktPanel');if(!el)return;
  const pct=Math.min(100,MKT.revenue/SETUP_COST*100);
  $id('mktStats').innerHTML='Revenue <strong style="color:#39ff14">CA$'+MKT.revenue.toFixed(2)+'</strong> · '+MKT.sales+' sale(s) · setup CA$'+SETUP_COST.toFixed(2)+' · net <strong style="color:'+(MKT.revenue>=SETUP_COST?'#39ff14':'#ffb000')+'">CA$'+(MKT.revenue-SETUP_COST).toFixed(2)+'</strong>';
  $id('mktBar').style.width=pct+'%';
- $id('mktPct').textContent=pct.toFixed(0)+'% recouped'+(MKT.revenue>=SETUP_COST?' · BUILD COST RECOVERED':' · '+(Math.ceil((SETUP_COST-MKT.revenue)/UNIT_PRICE))+' sale(s) to break even');
+ $id('mktPct').textContent=pct.toFixed(0)+'% recouped'+(ECON.paybackDay?' · PAYBACK DAY '+ECON.paybackDay+' · RUNNING IN THE BLACK':' · '+(Math.ceil(Math.max(0,-netPosition())/UNIT_PRICE))+' sale(s) to break even');
+ const wr=weekRevenue();const eta=ECON.paybackDay?'':(wr>0?' · payback ETA ≈ Day '+(1+Math.floor(S.h/24)+Math.ceil(-netPosition()/wr*7)):'');
+ $id('econStats').innerHTML='Electricity '+(POW.wh/1000).toFixed(2)+' kWh · CA$'+elecCost().toFixed(2)+' · last 7 days CA$'+wr.toFixed(2)+' revenue'+eta+'<br>Net position <strong style="color:'+(netPosition()>=0?'#39ff14':'#ffb000')+'">CA$'+netPosition().toFixed(2)+'</strong>'+(ECON.paybackDay?' · upgrade fund CA$'+ECON.fund.toFixed(2):'');
+ $id('btcStats').innerHTML=ECON.paybackDay?('₿ Treasury: <strong style="color:#f7931a">'+ECON.sats.toLocaleString()+' sats</strong> ≈ CA$'+(ECON.sats/1e8*ECON.btcPrice).toFixed(2)+' · BTC CA$'+Math.round(ECON.btcPrice).toLocaleString()+' · '+(ECON.split?'50% split ACTIVE':'split not yet enabled')+'<br><span style="color:#8ba6ae">Simulated treasury — real Bitcoin purchases stay in the wallet of the sysop.</span>'):'₿ Treasury opens at payback: Mya will propose storing 50% of earnings in Bitcoin for future CETI projects.';
+ const up=$id('upList');up.innerHTML='';
+ UPGRADES.forEach(u=>{
+  const owned=ECON.upgrades[u.id];
+  const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:3px 0;font:12px ui-monospace,monospace';
+  row.innerHTML='<span style="flex:1">'+u.name+' <span style="color:#8ba6ae">— '+u.desc+'</span></span><span style="color:#9fc6cf">CA$'+u.cost+'</span>';
+  const b=document.createElement('button');b.style.cssText='font-size:11px;padding:5px 9px';
+  if(owned){b.textContent='INSTALLED';b.disabled=true}
+  else if(ECON.fund>=u.cost){b.textContent='Install';b.style.background='#17351f';b.style.color='#39ff14';b.style.borderColor='#2c7a3f';b.onclick=()=>buyUpgrade(u)}
+  else{b.textContent=ECON.paybackDay?'need CA$'+u.cost:'after payback';b.disabled=true}
+  row.appendChild(b);up.appendChild(row);
+ });
  const inv=$id('mktInv');inv.innerHTML='';
  profiles.forEach((p,i)=>{
   const g=S.inventory[i]||0;const listed=MKT.listings.some(l=>l.i===i);
@@ -143,6 +167,16 @@ function mktRender(){
  const ll=$id('mktListings');
  ll.textContent=MKT.listings.length?MKT.listings.map(l=>'• '+profiles[l.i].name+' 10g listed Day '+l.day+' — buyer expected ~'+Math.max(0,Math.round(l.sellAt-S.h))+'h').join('\n'):'No active listings. Harvest 10g of a herb, then list it.';
 }
+function buyUpgrade(u){
+ if(ECON.fund<u.cost||ECON.upgrades[u.id])return;
+ ECON.fund-=u.cost;ECON.upgrades[u.id]=true;
+ if(u.id==='lamps')LAMP_W=14;
+ if(u.id==='reservoir'){TANK_CAP=10000;TANK_LOW=1600}
+ chainCommit({kind:'upgrade_purchase',upgrade:u.id,cost_cad:u.cost,fund_cad:+ECON.fund.toFixed(2),...stamp()});
+ log('UPGRADE',u.name+' installed · CA$'+u.cost);
+ say('Upgrade installed: '+u.name+'. '+u.desc+'. The greenhouse just bought itself a better future, '+window.__sysopName()+'.');
+ mktRender();render();
+}
 function listHerb(i){
  if((S.inventory[i]||0)<UNIT_G)return;
  S.inventory[i]-=UNIT_G;
@@ -154,15 +188,28 @@ function listHerb(i){
 }
 function mktTick(){
  let changed=false;
+ const today=1+Math.floor(S.h/24);
+ if(MKT.resDay!==today){MKT.resDay=today;MKT.resCount=0}
  for(const l of[...MKT.listings]){
   if(S.h>=l.sellAt){
+   /* realistic demand: about one buyer a day, sometimes a second */
+   if(MKT.resCount>=1&&!(MKT.resCount===1&&Math.random()<.3)){l.sellAt=S.h+6;continue}
+   MKT.resCount++;
    MKT.listings.splice(MKT.listings.indexOf(l),1);changed=true;
    if(Math.random()<0.85){
-    MKT.sales++;MKT.revenue+=UNIT_PRICE;
+    MKT.sales++;MKT.revenue+=UNIT_PRICE;MKT.saleDays.push(today);
+    if(ECON.paybackDay){
+     if(ECON.split){const half=UNIT_PRICE/2;ECON.sats+=Math.round(half/ECON.btcPrice*1e8);ECON.fund+=half}
+     else ECON.fund+=UNIT_PRICE;
+    }
     log('MARKETPLACE','SOLD 10g '+profiles[l.i].name+' · +CA$5 · revenue CA$'+MKT.revenue.toFixed(2));
     chainCommit({kind:'marketplace_sale',herb:profiles[l.i].id,grams:UNIT_G,price_cad:UNIT_PRICE,revenue_cad:MKT.revenue,...stamp()});
     playLine('sale');say('Sold 10g of '+profiles[l.i].name+' on the marketplace — CA$5 back toward the build. Revenue CA$'+MKT.revenue.toFixed(2)+' of CA$'+SETUP_COST.toFixed(2)+'.');
-    if(!MKT.recouped&&MKT.revenue>=SETUP_COST){MKT.recouped=true;playLine('recoup');say('We have recouped the full CA$'+SETUP_COST.toFixed(2)+' build cost. The greenhouse runs in the black from here.')}
+    if(!MKT.recouped&&netPosition()>=0){MKT.recouped=true;ECON.paybackDay=today;playLine('recoup');
+     chainCommit({kind:'payback',day:today,revenue_cad:MKT.revenue,electricity_cad:+elecCost().toFixed(2),...stamp()});
+     say('Payback, '+window.__sysopName()+'. Revenue CA$'+MKT.revenue.toFixed(2)+' has covered the CA$'+SETUP_COST.toFixed(2)+' build and CA$'+elecCost().toFixed(2)+' of electricity. From here the greenhouse earns. I propose we store 50% of earnings in Bitcoin for future CETI projects, and put the rest toward upgrades.');
+     ECON.proposed=true;
+    }
    }else{
     S.inventory[l.i]+=UNIT_G;
     log('MARKETPLACE','Buyer no-show for '+profiles[l.i].name+' · 10g returned to inventory');
@@ -180,8 +227,12 @@ function buildMarketplace(){
  +'<div style="height:10px;background:#101a20;border:1px solid #253a46;margin:6px 0"><div id="mktBar" style="height:100%;width:0%;background:#39ff14;transition:width .6s"></div></div>'
  +'<div id="mktPct" style="font:11px ui-monospace,monospace;color:#9fc6cf"></div>'
  +'<div id="mktInv" style="margin-top:8px"></div>'
+ +'<div id="econStats" style="font:11px ui-monospace,monospace;color:#9fc6cf;line-height:1.7;margin-top:6px"></div>'
+ +'<div id="btcStats" style="font:11px ui-monospace,monospace;color:#9fc6cf;line-height:1.7;margin-top:4px"></div>'
+ +'<div style="font:11px ui-monospace,monospace;letter-spacing:.12em;color:#71f5e6;margin-top:8px">UPGRADES — BOUGHT WITH EARNINGS</div>'
+ +'<div id="upList" style="margin-top:4px"></div>'
  +'<div id="mktListings" style="font:11px ui-monospace,monospace;color:#8ba6ae;white-space:pre-line;margin-top:6px"></div>'
- +'<div style="font-size:11px;color:#8ba6ae;margin-top:6px">Simulation: 10g herb units listed at CA$5 on Facebook Marketplace (local pickup). Buyers arrive over sim hours; about 1 in 7 no-shows. Goal: recoup the verified CA$177.37 build cost, then cover running costs.</div></div>';
+ +'<div style="font-size:11px;color:#8ba6ae;margin-top:6px">Simulation: 10g herb units at CA$5, about one buyer a day (1 in 7 no-shows) — roughly CA$30–40 a week once herbs mature around week 3. Electricity runs a few dollars a month. Payback lands near two months; after that, earnings split between a Bitcoin treasury and upgrades.</div></div>';
  const anchor=$id('chainPanel');if(anchor)anchor.after(sec);else document.querySelector('main').appendChild(sec);
  mktRender();
 }
@@ -235,13 +286,16 @@ function opsTick(){
  const dh=Math.max(0,S.h-POW.lastH);POW.lastH=S.h;
  if(dh>0){const wh=totalWatts()*dh;POW.wh+=wh;POW.dayWh+=wh}
  const day=1+Math.floor(S.h/24);
- if(day!==POW.day){log('POWER','Day '+(day-1)+' lamps used '+(POW.dayWh/1000).toFixed(2)+' kWh ≈ CA$'+(POW.dayWh/1000*KWH_CAD).toFixed(2));POW.day=day;POW.dayWh=0;lampOptimize(lampTarget)}
+ if(day!==POW.day){log('POWER','Day '+(day-1)+' lamps used '+(POW.dayWh/1000).toFixed(2)+' kWh ≈ CA$'+(POW.dayWh/1000*KWH_CAD).toFixed(2));POW.day=day;POW.dayWh=0;lampOptimize(lampTarget);
+  ECON.btcPrice=Math.max(60000,Math.min(400000,ECON.btcPrice*(1+(Math.random()-.47)*.04)))}
+ if(ECON.upgrades.co2){S.plants.forEach(pl=>{if(!pl.dead)pl.growth=Math.min(1,pl.growth+.00035)})}
  if(day!==ACT.lastDay){ACT.lastDay=day;playLine('morning')}
  /* green sysop actions, priority: name > refill > replant > harvest */
  if(namePending){setAction('✏️ Set sysop name',()=>gotoTerminal());return}
- if(S.tank<800){
+ if(ECON.proposed&&!ECON.split){setAction('₿ Store 50% of earnings in Bitcoin',()=>{ECON.split=true;chainCommit({kind:'btc_treasury_start',split_pct:50,btc_price_cad:Math.round(ECON.btcPrice),...stamp()});say('Treasury open. Half of every sale now converts to Bitcoin at the simulated market price and is sealed on the chain. The other half funds upgrades. This is how CETI buys its own future hardware.');setAction(null);mktRender()});return}
+ if(S.tank<TANK_LOW){
   setAction('💧 Refill reservoir ('+Math.round(S.tank)+' mL left)',()=>{
-   S.tank=5000;log('REFILL','Sysop refilled reservoir to 5.0 L');chainCommit({kind:'sysop_refill',tank_ml:5000,...stamp()});
+   S.tank=TANK_CAP;log('REFILL','Sysop refilled reservoir to '+(TANK_CAP/1000).toFixed(1)+' L');chainCommit({kind:'sysop_refill',tank_ml:TANK_CAP,...stamp()});
    playLine('refill_done');say('Thank you, '+window.__sysopName()+' — reservoir topped up to 5 litres. The herbs are safe.');setAction(null);render();
   });
   if(!ACT.refillPrompted){ACT.refillPrompted=true;playLine('refill');say(window.__sysopName()+', the reservoir is running low — '+Math.round(S.tank)+' mL left. Tap the green button to refill the jug.')}
@@ -263,7 +317,9 @@ function opsTick(){
  mktTick();
  if($id('lampPower'))renderLampBoard();
 }
-window.__mkt=MKT;window.__lamps=LAMPS;window.__pow=POW;
+window.__mkt=MKT;window.__lamps=LAMPS;window.__pow=POW;window.__econ=ECON;window.__listHerb=listHerb;
+const _harvest=window.harvest;
+window.harvest=function(i){const before=S.inventory[i]||0;const r=_harvest(i);if(r&&ECON.upgrades.seeds){const gained=(S.inventory[i]||0)-before;const bonus=Math.round(gained*.2);if(bonus>0){S.inventory[i]+=bonus;log('UPGRADE','Premium seeds bonus +'+bonus+'g '+profiles[i].name)}}return r};
 window.__opsSummary=()=>' Marketplace: '+MKT.sales+' sale(s), CA$'+MKT.revenue.toFixed(2)+' of CA$'+SETUP_COST.toFixed(2)+' recouped. Lamp power total '+(POW.wh/1000).toFixed(1)+' kWh (≈ CA$'+(POW.wh/1000*KWH_CAD).toFixed(2)+').';
 window.__opsTelemetry=()=>' Lamps per rack: '+LAMPS.map((r,t)=>'T'+(t+1)+':'+lampsOn(t)+'/2').join(' ')+' ('+totalWatts()+'W, today '+(POW.dayWh/1000).toFixed(2)+' kWh). Marketplace revenue CA$'+MKT.revenue.toFixed(2)+' / CA$'+SETUP_COST.toFixed(2)+' ('+MKT.sales+' sales). Inventory grams: '+profiles.map((p,i)=>p.id+' '+(S.inventory[i]||0)).join(', ')+'.';
 /* ---------- init ---------- */
