@@ -11,7 +11,7 @@ const mf=m=>440*Math.pow(2,(m-69)/12);
 const NOTE_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const noteName=m=>NOTE_NAMES[m%12]+(Math.floor(m/12)-1);
 const CHORD_NAMES=['Am9','Fmaj7','Cmaj9','Em7'];
-const RACK={mode:'layered',preset:'ep',ready:false,voices:[],ramBytes:0,samples:{},chordIdx:0,lastNotes:[],steals:0,notesPlayed:0,
+const RACK={mode:'layered',preset:'piano',ready:false,voices:[],ramBytes:0,samples:{},chordIdx:0,lastNotes:[],steals:0,notesPlayed:0,
  fx:{reverb:.35,chorus:.28,echoFb:.42,echoBpm:90,master:.55}};
 try{const saved=JSON.parse(localStorage.getItem('ceti-rack-fx')||'null');if(saved)Object.assign(RACK.fx,saved)}catch(e){}
 function applyFx(){
@@ -44,16 +44,27 @@ function buildSamples(ctx){
  RACK.samples.strings={buf:makeBuffer(ctx,2,(d,sr,len)=>{const f=220;for(let i=0;i<len;i++){let v=0;[-4,0,4].forEach(det=>{const ff=f*Math.pow(2,det/1200);for(let k=1;k<=16;k++)v+=Math.sin(2*Math.PI*ff*k*i/sr)/k});d[i]=v*.22*(0.85+0.15*Math.sin(2*Math.PI*.3*i/sr))}crossfadeLoop(d,len,8192)}),root:57,loop:true,loopStart:0,loopEnd:2};
  RACK.samples.ep={buf:makeBuffer(ctx,3,(d,sr,len)=>{const fc=261.63,fm=fc*3.01;for(let i=0;i<len;i++){const t=i/sr;const idx=4.2*Math.exp(-t*2.2);const env=Math.exp(-t*1.1);d[i]=Math.sin(2*Math.PI*fc*t+idx*Math.sin(2*Math.PI*fm*t))*env*.8+Math.sin(2*Math.PI*fc*2*t)*Math.exp(-t*2.6)*.15}}),root:60,loop:false};
  RACK.samples.bass={buf:makeBuffer(ctx,.5,(d,sr,len)=>{const f=55;for(let i=0;i<len;i++){d[i]=(Math.sin(2*Math.PI*f*i/sr)*.8+Math.sin(2*Math.PI*f*2*i/sr)*.25)*.8}crossfadeLoop(d,len,1024)}),root:33,loop:true,loopStart:0,loopEnd:.5};
+ const mf2=m=>440*Math.pow(2,(m-69)/12);
+ [45,57,69].forEach(root=>{RACK.samples['piano'+root]={buf:makeBuffer(ctx,2.5,(d,sr,len)=>{const f=mf2(root);for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.sin(2*Math.PI*f*t)*.65+Math.sin(2*Math.PI*f*2*t)*.24+Math.sin(2*Math.PI*f*3.01*t)*.09)*Math.exp(-t*1.5)+(Math.random()*2-1)*.05*Math.exp(-t*38)}}),root,loop:false}});
+ RACK.samples.strings45={buf:makeBuffer(ctx,3,(d,sr,len)=>{const f=110;for(let i=0;i<len;i++){let v=0;[-5,0,5].forEach(det=>{const ff=f*Math.pow(2,det/1200);for(let k=1;k<=18;k++)v+=Math.sin(2*Math.PI*ff*k*i/sr)/k});d[i]=v*.2*(0.85+0.15*Math.sin(2*Math.PI*.25*i/sr))}crossfadeLoop(d,len,8192)}),root:45,loop:true,loopStart:0,loopEnd:3};
+ RACK.samples.choir60={buf:makeBuffer(ctx,2,(d,sr,len)=>{const f=261.63;const form=[600,1150,2700];for(let i=0;i<len;i++){let v=0;for(let k=1;k<=24;k++){const fr=f*k;let w=1/k;form.forEach(F=>{w+=Math.exp(-Math.pow((fr-F)/240,2))*.5});v+=Math.sin(2*Math.PI*fr*i/sr)*w}d[i]=v*.28}crossfadeLoop(d,len,4096)}),root:60,loop:true,loopStart:0,loopEnd:2};
+ RACK.samples.bell={buf:makeBuffer(ctx,3,(d,sr,len)=>{const f=261.63;for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.sin(2*Math.PI*f*t)+Math.sin(2*Math.PI*f*2.76*t)*.4+Math.sin(2*Math.PI*f*5.4*t)*.15)*Math.exp(-t*1.05)*.55}}),root:60,loop:false};
+ RACK.samples.pluck={buf:makeBuffer(ctx,1.5,(d,sr,len)=>{const f=164.81;for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.sin(2*Math.PI*f*t)+Math.sin(2*Math.PI*f*2*t)*.5+Math.sin(2*Math.PI*f*3*t)*.2)*Math.exp(-t*3)*.75}}),root:52,loop:false};
+ RACK.samples.brass={buf:makeBuffer(ctx,2,(d,sr,len)=>{const f=116.54;for(let i=0;i<len;i++){let v=0;for(let k=1;k<=20;k++)v+=Math.sin(2*Math.PI*f*k*i/sr)/k;d[i]=v*.4*Math.min(1,i/sr*5)}crossfadeLoop(d,len,4096)}),root:46,loop:true,loopStart:0,loopEnd:2};
+ RACK.samples.organ={buf:makeBuffer(ctx,2,(d,sr,len)=>{const f=130.81;for(let i=0;i<len;i++){d[i]=(Math.sin(2*Math.PI*f*i/sr)+Math.sin(2*Math.PI*f*2*i/sr)*.6+Math.sin(2*Math.PI*f*3*i/sr)*.3+Math.sin(2*Math.PI*f*4*i/sr)*.15)*.35}crossfadeLoop(d,len,4096)}),root:48,loop:true,loopStart:0,loopEnd:2};
+ RACK.samples.harp={buf:makeBuffer(ctx,2,(d,sr,len)=>{const f=196;for(let i=0;i<len;i++){const t=i/sr;d[i]=(Math.sin(2*Math.PI*f*t)+Math.sin(2*Math.PI*f*2*t)*.35)*Math.exp(-t*2.1)*.7}}),root:55,loop:false};
  RACK.romBytes=1024*1024;
 }
 const PRESETS={
+ piano:{name:'Grand Piano',sample:'piano',attack:.003,decay:2,sustain:.1,release:.5,cutoff:5200,q:.5,lfoRate:0,lfoDepth:0,rev:.4,dly:.45},
+ bell:{name:'Bell',sample:'bell',attack:.002,decay:2.4,sustain:.06,release:.6,cutoff:6000,q:.4,lfoRate:0,lfoDepth:0,rev:.5,dly:.4},
  ep:{name:'Electric Piano',sample:'ep',attack:.004,decay:1.4,sustain:.22,release:.9,cutoff:3800,q:.7,lfoRate:0,lfoDepth:0,rev:.5,dly:.4},
  strings:{name:'String Ensemble',sample:'strings',attack:1.1,decay:.6,sustain:.75,release:2.2,cutoff:2400,q:.8,lfoRate:.35,lfoDepth:180,rev:.45,dly:.15},
  choir:{name:'Choir Aah',sample:'choir',attack:.7,decay:.5,sustain:.8,release:1.8,cutoff:1800,q:1,lfoRate:.25,lfoDepth:120,rev:.55,dly:.2},
  pad:{name:'Warm Pad',sample:'saw',attack:1.8,decay:.8,sustain:.7,release:2.6,cutoff:1100,q:1.2,lfoRate:.12,lfoDepth:260,rev:.5,dly:.25},
  bass:{name:'Sub Bass',sample:'bass',attack:.01,decay:.3,sustain:.85,release:.5,cutoff:700,q:.6,lfoRate:0,lfoDepth:0,rev:.08,dly:0}
 };
-const PAD_PRESET={strings:'strings',choir:'choir',pad:'pad',ep:'pad'};
+const PAD_PRESET={strings:'strings',choir:'choir',pad:'pad',ep:'pad',piano:'pad',bell:'pad'};
 
 /* ---------- EMU8000 voice pool ---------- */
 function initVoices(ctx){
@@ -74,10 +85,15 @@ function stopVoice(v,rel){
  try{v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(0,t,Math.max(.01,rel/3));v.src.stop(t+rel+.1)}catch(e){}
  v.active=false;v.note=-1;drawVoices();
 }
+function pickSample(base,midi){
+ let best=RACK.samples[base]||null,bd=best?Math.abs(best.root-midi):1e9;
+ Object.keys(RACK.samples).forEach(k=>{if(k!==base&&k.startsWith(base)){const s=RACK.samples[k];const dd=Math.abs(s.root-midi);if(dd<bd){bd=dd;best=s}}});
+ return best;
+}
 function emuNoteOn(midi,presetKey,vel,holdSec){
  const M=window.__MUSIC;if(!M||!M.ctx||!RACK.ready)return;
  const ctx=M.ctx,t=ctx.currentTime+.02;
- const p=PRESETS[presetKey];const smp=RACK.samples[p.sample];
+ const p=PRESETS[presetKey];const smp=pickSample(p.sample,midi);if(!smp)return;
  const v=allocVoice();
  const src=ctx.createBufferSource();src.buffer=smp.buf;src.loop=!!smp.loop;
  if(smp.loop){src.loopStart=smp.loopStart;src.loopEnd=smp.loopEnd}
@@ -115,8 +131,10 @@ function buildRack(){
  +'<button id="rackModeAnalog" style="flex:1">ANALOG</button><button id="rackModeEmu" style="flex:1">EMU8000</button><button id="rackModeLayered" style="flex:1">LAYERED</button>'
  +'</div>'
  +'<div style="border:1px solid #2a4a3a;border-radius:8px;padding:10px;margin-bottom:10px;background:#07130d">'
- +'<div style="color:#39ff14;font-size:11px;letter-spacing:.14em">UNIT 1 · ANALOG SYNTH (EVE AMBIENT)</div>'
- +'<div id="rackChord" style="margin-top:6px">Chord — · pad voices idle</div>'
+ +'<div style="color:#39ff14;font-size:11px;letter-spacing:.14em">UNIT 1 · ANALOG SYNTH</div>'
+ +'<div id="rackMood" style="font-size:13px;color:#ffd94d;margin-top:6px">MOOD —</div>'
+ +'<div id="rackMoods" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px"></div>'
+ +'<div id="rackChord" style="margin-top:4px">Chord — · pad voices idle</div>'
  +'<div style="display:flex;gap:4px;margin-top:6px" id="rackPadLeds"></div>'
  +'<div style="margin-top:6px;font-size:12px;color:#9fd8c9">Motif: <span id="rackMotif">—</span></div>'
  +'<canvas id="rackScope" width="640" height="90" style="width:100%;height:64px;background:#04100a;border:1px solid #1d3a2a;border-radius:6px;margin-top:8px"></canvas>'
@@ -149,6 +167,12 @@ function buildRack(){
  const pr=$id('rackPresets');
  Object.keys(PRESETS).forEach(k=>{const b=el('<button style="flex:1;font-size:11px;padding:6px 2px">'+PRESETS[k].name.split(' ')[0].toUpperCase()+'</button>');b.onclick=()=>{RACK.preset=k;markPresets()};b.id='preset_'+k;pr.appendChild(b)});
  markPresets();markModes();
+ RACK.moodSel='auto';
+ const mw=$id('rackMoods');
+ if(mw){const buildMoods=()=>{if(mw.children.length||!window.__MUSIC||!window.__MUSIC.moods)return;
+   ['AUTO'].concat(window.__MUSIC.moods).forEach((nm,i)=>{const b=el('<button class="btn" style="font-size:10px;padding:3px 7px">'+nm.toUpperCase()+'</button>');b.dataset.mood=i===0?'auto':String(i-1);
+    b.onclick=()=>{RACK.moodSel=b.dataset.mood;window.__MUSIC.setMood(i===0?-1:i-1);markMoods()};mw.appendChild(b)});markMoods()};
+  buildMoods();setInterval(buildMoods,1500);}
  /* FX knobs: drag vertically or scroll */
  const KNOBS=[['reverb','REVERB',0,1,v=>Math.round(v*100)+'%'],['chorus','CHORUS',0,1,v=>Math.round(v*100)+'%'],['echoFb','ECHO FB',0,.85,v=>Math.round(v*100)+'%'],['echoBpm','ECHO BPM',50,160,v=>Math.round(v)+''],['master','MASTER',0,1,v=>Math.round(v*100)+'%']];
  const kw=$id('rackKnobs');
@@ -189,12 +213,12 @@ function drawVoices(){
 }
 function drawRam(){
  const mb=RACK.ramBytes/1048576;
- const r=$id('rackRam');if(r)r.textContent='RAM '+mb.toFixed(2)+' / 8.0 MB · ROM 1.0 MB · '+Object.keys(RACK.samples).length+' samples · 32 voices';
+ const r=$id('rackRam');if(r)r.textContent='RAM '+mb.toFixed(2)+' / 8.0 MB · ROM 1.0 MB · '+Object.keys(RACK.samples).length+' samples · CETI-GM bank · 32 voices';
  const bar=$id('rackRamBar');if(bar)bar.style.width=Math.min(100,mb/8*100)+'%';
 }
-function drawChord(ch,idx){
+function drawChord(ch,idx,name){
  RACK.chordIdx=idx;
- const c=$id('rackChord');if(c)c.textContent='Chord '+CHORD_NAMES[idx%4]+' · '+ch.map(noteName).join(' ');
+ const c=$id('rackChord');if(c)c.textContent='Chord '+(name||CHORD_NAMES[idx%4])+' · '+ch.map(noteName).join(' ');
  ch.forEach((m,i)=>{const s=$id('padLed'+i);if(s){s.textContent=noteName(m);s.style.background='#14532d';s.style.color='#b6ffd9'}});
 }
 function drawMotif(){
@@ -220,9 +244,14 @@ function scopeLoop(){
 }
 
 /* ---------- music event hook ---------- */
+function markMoods(){
+ const w=$id('rackMoods');if(!w)return;
+ w.querySelectorAll('button').forEach(b=>{const on=b.dataset.mood===String(RACK.moodSel);b.style.background=on?'#2f6b3a':'';b.style.color=on?'#eaffef':''});
+}
 window.__musicEvent=(type,data)=>{
+ if(type==='mood'){const el=$id('rackMood');if(el)el.textContent='MOOD '+data.mood.toUpperCase();RACK.mood=data.mood;markMoods()}
  if(type==='chord'){
-  drawChord(data.chord,data.idx);
+  drawChord(data.chord,data.idx,data.name);
   if(RACK.ready&&(RACK.mode==='emu'||RACK.mode==='layered')){
    const pk=PAD_PRESET[RACK.preset]||'pad';
    data.chord.forEach(m=>emuNoteOn(m,pk,.5,14));
@@ -231,15 +260,16 @@ window.__musicEvent=(type,data)=>{
  }
  if(type==='note'){
   RACK.lastNotes.push(data.m);drawMotif();
-  if(RACK.ready&&(RACK.mode==='emu'||RACK.mode==='layered'))emuNoteOn(data.m,RACK.preset,data.vel||.8,2.2);
+  if(RACK.ready&&(RACK.mode==='emu'||RACK.mode==='layered')){const pk=data.kind==='piano'?'piano':data.kind==='strings'?'strings':data.kind==='bell'?'bell':RACK.preset;emuNoteOn(data.m,pk,data.vel||.8,2.2)}
  }
 };
 /* analog pad level follows mode: duck analog motif when EMU-only */
 setInterval(()=>{
  const M=window.__MUSIC;if(!M||!M.ctx)return;
  if(!RACK.ready){buildSamples(M.ctx);initVoices(M.ctx);RACK.ready=true;applyFx();drawRam();drawVoices();scopeLoop();
+  if(M.moodName){const mel=$id('rackMood');if(mel)mel.textContent='MOOD '+M.moodName().toUpperCase();RACK.mood=M.moodName()}
   if(M.currentChord){drawChord(M.currentChord,M.chordIdx||0);if(RACK.mode!=='analog'){const pk=PAD_PRESET[RACK.preset]||'pad';M.currentChord.forEach(m=>emuNoteOn(m,pk,.5,12));emuNoteOn([33,29,36,28][(M.chordIdx||0)%4],'bass',.7,12)}}
-  const r=$id('rackRam');if(r)r.textContent='RAM '+(RACK.ramBytes/1048576).toFixed(2)+' / 8.0 MB · ROM 1.0 MB · '+Object.keys(RACK.samples).length+' samples · 32 voices';
+  const r=$id('rackRam');if(r)r.textContent='RAM '+(RACK.ramBytes/1048576).toFixed(2)+' / 8.0 MB · ROM 1.0 MB · '+Object.keys(RACK.samples).length+' samples · CETI-GM bank · 32 voices';
  }
  if(M.master)M.master.gain.value=RACK.mode==='emu'?RACK.fx.master*.55:RACK.fx.master;
 },800);

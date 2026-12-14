@@ -1,82 +1,164 @@
+/* CETI plantlab soundtrack engine v3 — built-in analog synthesizer.
+   Six moods rotate so the music stays in one style but never loops:
+   deep drift pads, spiral hypnotic piano/string echoes, an electronic
+   pulse, a slow cathedral, a warm night garden, and a sparse signal.
+   Everything is synthesized live; nothing is sampled or copied. */
 function musicStart(){
  if(MUSIC.started){if(MUSIC.ctx)MUSIC.ctx.resume();return}
  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
  MUSIC.started=true;const ctx=MUSIC.ctx=new AC();
- MUSIC.master=ctx.createGain();MUSIC.master.gain.value=.55;
- const comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;
- MUSIC.master.connect(comp);comp.connect(ctx.destination);
- /* generated impulse reverb: long, dark, deep-space */
- const len=Math.floor(ctx.sampleRate*6),imp=ctx.createBuffer(2,len,ctx.sampleRate);
- for(let ch=0;ch<2;ch++){let d=imp.getChannelData(ch);let lp=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;lp=lp*.72+w*.28;d[i]=lp*Math.pow(1-i/len,2.2)}}
- const verb=ctx.createConvolver();verb.buffer=imp;const wet=ctx.createGain();wet.gain.value=.55;
- MUSIC.master.connect(verb);verb.connect(wet);wet.connect(comp);MUSIC.verbIn=verb;
- /* dotted-eighth style feedback delay for the motif */
- const dly=ctx.createDelay(2);dly.delayTime.value=.68;const fb=ctx.createGain();fb.gain.value=.42;
- const dfilt=ctx.createBiquadFilter();dfilt.type='lowpass';dfilt.frequency.value=2200;
- const dwet=ctx.createGain();dwet.gain.value=.2;
- MUSIC.master.connect(dly);dly.connect(dfilt);dfilt.connect(fb);fb.connect(dly);dfilt.connect(dwet);dwet.connect(comp);MUSIC.delayIn=dly;
- /* gentle analog chorus */
- const chD=ctx.createDelay(.05);chD.delayTime.value=.013;const chLfo=ctx.createOscillator();chLfo.frequency.value=.22;
- const chG=ctx.createGain();chG.gain.value=.004;chLfo.connect(chG);chG.connect(chD.delayTime);chLfo.start();
- const chWet=ctx.createGain();chWet.gain.value=.35;MUSIC.master.connect(chD);chD.connect(chWet);chWet.connect(comp);
- MUSIC.fx={wet,fb,dwet,dly,chWet,chD,comp};
- /* chord field: Am9 - Fmaj7 - Cmaj9 - Em7 (MIDI), 16s each */
- const chords=[[45,52,55,59,64],[41,48,52,57,60],[48,55,59,62,64],[40,47,50,55,59]];
- const roots=[33,29,36,28];let ci=0;MUSIC.currentChord=chords[0];
- /* analog pad voice: detuned saws + square sub through a 2-pole ladder-ish filter */
- function padVoice(m,t,dur,peak){
-  const f1=ctx.createBiquadFilter();f1.type='lowpass';f1.Q.value=.8;
-  const f2=ctx.createBiquadFilter();f2.type='lowpass';f2.Q.value=.5;
-  const base=420+Math.random()*160;
-  f1.frequency.setValueAtTime(base,t);f1.frequency.linearRampToValueAtTime(base*1.7,t+dur*.45);f1.frequency.linearRampToValueAtTime(base*.8,t+dur);
-  f2.frequency.value=base*2.2;
-  const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+dur*.3);g.gain.linearRampToValueAtTime(0,t+dur);
-  f1.connect(f2);f2.connect(g);g.connect(MUSIC.master);g.connect(MUSIC.verbIn);
-  [[ 'sawtooth',-6],['sawtooth',6],['square',0]].forEach(([type,det],k)=>{
-   const o=ctx.createOscillator();o.type=type;o.frequency.value=mf(m);o.detune.value=det;
-   const og=ctx.createGain();og.gain.value=k<2?1:.28;
-   const drift=ctx.createOscillator();drift.frequency.value=.04+Math.random()*.05;const dg=ctx.createGain();dg.gain.value=3.5;
-   drift.connect(dg);dg.connect(o.detune);drift.start(t);drift.stop(t+dur+.2);
-   o.connect(og);og.connect(f1);o.start(t);o.stop(t+dur+.2)});
+ const comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.connect(ctx.destination);
+ MUSIC.master=ctx.createGain();MUSIC.master.gain.value=.55;MUSIC.master.connect(comp);
+ const master=MUSIC.master;
+ MUSIC.analyser=ctx.createAnalyser();MUSIC.analyser.fftSize=256;master.connect(MUSIC.analyser);
+ /* generated dark hall reverb */
+ const conv=ctx.createConvolver();const len=ctx.sampleRate*6;const ir=ctx.createBuffer(2,len,ctx.sampleRate);
+ for(let c=0;c<2;c++){const d=ir.getChannelData(c);let lp=0;for(let i=0;i<len;i++){const w=(Math.random()*2-1)*Math.pow(1-i/len,2.6);lp+=.12*(w-lp);d[i]=lp*2.2}}
+ conv.buffer=ir;const wet=ctx.createGain();wet.gain.value=.35;conv.connect(wet);wet.connect(master);
+ /* ping-pong spiral echo: two dotted delays cross-feeding */
+ const dlyL=ctx.createDelay(2),dlyR=ctx.createDelay(2);
+ const fbL=ctx.createGain(),fbR=ctx.createGain();fbL.gain.value=.42;fbR.gain.value=.42;
+ const dwet=ctx.createGain();dwet.gain.value=.3;
+ const panL=ctx.createStereoPanner();panL.pan.value=-.55;const panR=ctx.createStereoPanner();panR.pan.value=.55;
+ const echoIn=ctx.createGain();
+ echoIn.connect(dlyL);dlyL.connect(fbL);fbL.connect(dlyR);dlyR.connect(fbR);fbR.connect(dlyL);
+ dlyL.connect(panL);dlyR.connect(panR);panL.connect(dwet);panR.connect(dwet);dwet.connect(master);dwet.connect(conv);
+ /* analog chorus */
+ const chD=ctx.createDelay(.05);chD.delayTime.value=.012;const chWet=ctx.createGain();chWet.gain.value=.28;
+ const lfo=ctx.createOscillator();lfo.frequency.value=.17;const lfoG=ctx.createGain();lfoG.gain.value=.004;lfo.connect(lfoG);lfoG.connect(chD.delayTime);lfo.start();
+ const chIn=ctx.createGain();chIn.connect(chD);chD.connect(chWet);chWet.connect(master);
+ MUSIC.fx={wet,fb:fbL,dwet,dly:dlyL,chWet,chD,comp};
+ MUSIC.verbIn=conv;MUSIC.delayIn=echoIn;
+ MUSIC.engine='analog-synth-v3';
+ const mf=m=>440*Math.pow(2,(m-69)/12);
+ const MOODS=[
+  {name:'Deep Drift', chords:[[45,52,55,59,64],[41,48,52,57,60],[48,55,59,62,64],[40,47,52,55,59]], names:['Am9','Fmaj7','Cmaj9','Em7'], bpm:90, density:.5, bright:900, motif:'drift', sub:.5},
+  {name:'Spiral', chords:[[45,52,57,64],[43,50,55,62],[41,48,53,60],[44,51,56,63]], names:['Am','G','F','G#dim'], bpm:112, density:.85, bright:1400, motif:'spiral', sub:.35},
+  {name:'Pulse', chords:[[45,52,57,60],[45,52,57,60],[43,50,55,59],[41,48,53,57]], names:['Am','Am','G','F'], bpm:122, density:.7, bright:1800, motif:'pulse', sub:.8},
+  {name:'Cathedral', chords:[[48,55,60,64],[45,52,57,60],[43,50,55,59],[48,55,60,64]], names:['C','Am','G','C'], bpm:72, density:.3, bright:700, motif:'bell', sub:.3},
+  {name:'Night Garden', chords:[[46,53,57,62],[44,51,56,60],[43,50,55,62],[45,52,57,64]], names:['Bbmaj7','Abmaj7','G9','Am9'], bpm:84, density:.55, bright:1000, motif:'drift', sub:.45},
+  {name:'Signal', chords:[[45,52,59],[40,47,54],[43,50,57],[45,52,59]], names:['Am','Em','G','Am'], bpm:96, density:.25, bright:1200, motif:'signal', sub:.25}
+ ];
+ let moodIdx=0, moodAuto=true, chordIdx=0, moodUntil=0;
+ MUSIC.moods=MOODS.map(m=>m.name);
+ MUSIC.setMood=i=>{if(i<0){moodAuto=true;return}moodAuto=false;moodIdx=i%MOODS.length;moodUntil=ctx.currentTime+150;applyMood()};
+ MUSIC.moodName=()=>MOODS[moodIdx].name;
+ function applyMood(){
+  const m=MOODS[moodIdx];
+  dlyL.delayTime.value=60/m.bpm*.75;dlyR.delayTime.value=60/m.bpm*.75*1.333;
+  if(window.__musicEvent)window.__musicEvent('mood',{mood:m.name,idx:moodIdx});
+  if(window.ttyLine)ttyLine('[MUSIC] mood: '+m.name);
  }
- const pad=()=>{if(!MUSIC.on)return;const t=ctx.currentTime,ch=chords[ci%chords.length];MUSIC.currentChord=ch;MUSIC.chordIdx=ci;const root=roots[ci%roots.length];ci++;if(window.__musicEvent)__musicEvent('chord',{chord:ch,root,idx:MUSIC.chordIdx});
-  ch.forEach((m,k)=>padVoice(m,t,17.5,k<2?.045:.02));
-  /* slow sub pulse on the root */
-  const sub=ctx.createOscillator();sub.type='sine';sub.frequency.value=mf(root);
-  const sg=ctx.createGain();sg.gain.setValueAtTime(0,t);sg.gain.linearRampToValueAtTime(.06,t+5);sg.gain.linearRampToValueAtTime(.03,t+11);sg.gain.linearRampToValueAtTime(0,t+17);
-  sub.connect(sg);sg.connect(MUSIC.master);sub.start(t);sub.stop(t+17.5);
-  MUSIC.timers.push(setTimeout(pad,16000))};
- /* sparse EP/bell motif: original random-walk phrases over chord tones, long silences */
- let motifIdx=2;
- function epNote(m,t,vel){if(window.__musicEvent)__musicEvent('note',{m,vel,t});
-  const partials=[[1,1,4.2],[2.76,.32,2.4],[5.4,.1,1.1]];
-  const g=ctx.createGain();g.gain.value=vel;g.connect(MUSIC.master);g.connect(MUSIC.verbIn);g.connect(MUSIC.delayIn);
-  partials.forEach(([mult,amp,dec])=>{
+ function padVoices(chord,bright,pan){
+  const t=ctx.currentTime;const dur=16+Math.random()*8;
+  chord.forEach((m,i)=>{
+   [-6,5].forEach(det=>{
+    const o=ctx.createOscillator();o.type=i%2?'sawtooth':'square';o.frequency.value=mf(m);o.detune.value=det+(Math.random()*4-2);
+    const f1=ctx.createBiquadFilter();f1.type='lowpass';f1.Q.value=.7;
+    const f2=ctx.createBiquadFilter();f2.type='lowpass';f2.Q.value=.7;
+    f1.frequency.setValueAtTime(bright*.6,t);f1.frequency.linearRampToValueAtTime(bright,t+dur*.4);f1.frequency.linearRampToValueAtTime(bright*.5,t+dur);
+    f2.frequency.value=bright*.8;
+    const drift=ctx.createOscillator();drift.frequency.value=.05+Math.random()*.06;const dg=ctx.createGain();dg.gain.value=bright*.12;drift.connect(dg);dg.connect(f1.frequency);drift.start(t);drift.stop(t+dur+1);
+    const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.028,t+dur*.3);g.gain.setValueAtTime(.028,t+dur*.65);g.gain.linearRampToValueAtTime(0,t+dur);
+    const p=ctx.createStereoPanner();p.pan.value=pan+(i-(chord.length-1)/2)*.18;
+    o.connect(f1);f1.connect(f2);f2.connect(g);g.connect(p);p.connect(master);p.connect(conv);p.connect(chIn);
+    o.start(t);o.stop(t+dur+.2);
+   });
+  });
+  const so=ctx.createOscillator();so.type='sine';so.frequency.value=mf(chord[0]-12);
+  const sg=ctx.createGain();sg.gain.setValueAtTime(0,t);sg.gain.linearRampToValueAtTime(.14*MOODS[moodIdx].sub,t+3);sg.gain.linearRampToValueAtTime(0,t+dur);
+  so.connect(sg);sg.connect(master);so.start(t);so.stop(t+dur+.2);
+  MUSIC.currentChord=chord.slice();MUSIC.chordIdx=chordIdx;
+  if(window.__musicEvent)window.__musicEvent('chord',{chord:chord.slice(),root:chord[0],idx:chordIdx,name:MOODS[moodIdx].names[chordIdx%MOODS[moodIdx].chords.length]});
+ }
+ function pianoNote(m,vel){
+  const t=ctx.currentTime;
+  [[1,.5],[2,.18],[3,.07]].forEach(([mult,amp])=>{
+   const o=ctx.createOscillator();o.type='triangle';o.frequency.value=mf(m)*mult;
+   const g=ctx.createGain();g.gain.setValueAtTime(amp*vel,t);g.gain.exponentialRampToValueAtTime(.0001,t+2.6/mult);
+   o.connect(g);g.connect(master);g.connect(echoIn);g.connect(conv);o.start(t);o.stop(t+2.8);
+  });
+  const nb=ctx.createBuffer(1,ctx.sampleRate*.03,ctx.sampleRate);const nd=nb.getChannelData(0);
+  for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*(1-i/nd.length);
+  const ns=ctx.createBufferSource();ns.buffer=nb;const nf=ctx.createBiquadFilter();nf.type='bandpass';nf.frequency.value=2400;
+  const ng=ctx.createGain();ng.gain.value=.12*vel;ns.connect(nf);nf.connect(ng);ng.connect(master);ns.start(t);
+  if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'piano',mood:MOODS[moodIdx].name});
+ }
+ function stringNote(m,vel,hold){
+  const t=ctx.currentTime;
+  [-7,0,7].forEach(det=>{
+   const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=mf(m);o.detune.value=det;
+   const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=1500;f.Q.value=.5;
+   const vib=ctx.createOscillator();vib.frequency.value=5.2;const vg=ctx.createGain();vg.gain.value=4;vib.connect(vg);vg.connect(o.detune);vib.start(t);vib.stop(t+hold+1);
+   const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.03*vel,t+.4);g.gain.setValueAtTime(.03*vel,t+hold);g.gain.linearRampToValueAtTime(0,t+hold+1.2);
+   o.connect(f);f.connect(g);g.connect(master);g.connect(echoIn);g.connect(conv);o.start(t);o.stop(t+hold+1.4);
+  });
+  if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'strings',mood:MOODS[moodIdx].name});
+ }
+ function bellNote(m,vel){
+  const t=ctx.currentTime;
+  [[1,.16],[2.76,.05],[5.4,.02]].forEach(([mult,amp])=>{
    const o=ctx.createOscillator();o.type='sine';o.frequency.value=mf(m)*mult;
-   const og=ctx.createGain();og.gain.setValueAtTime(amp*.09,t);og.gain.exponentialRampToValueAtTime(.0006,t+dec);
-   o.connect(og);og.connect(g);o.start(t);o.stop(t+dec+.1)});
+   const g=ctx.createGain();g.gain.setValueAtTime(amp*vel,t);g.gain.exponentialRampToValueAtTime(.0001,t+3.4/mult);
+   o.connect(g);g.connect(master);g.connect(echoIn);g.connect(conv);o.start(t);o.stop(t+3.6);
+  });
+  if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'bell',mood:MOODS[moodIdx].name});
  }
- const motif=()=>{if(!MUSIC.on)return;const ch=MUSIC.currentChord||chords[0];
-  const pool=[...ch.map(m=>m+12),ch[1]+24,ch[3]+24];
-  const notes=2+Math.floor(Math.random()*4);let t=ctx.currentTime+.1;
-  for(let i=0;i<notes;i++){
-   motifIdx=Math.max(0,Math.min(pool.length-1,motifIdx+(Math.random()<.5?-1:1)*(Math.random()<.25?2:1)));
-   epNote(pool[motifIdx],t,.8+Math.random()*.4);
-   t+=.85+Math.random()*1.5;
+ function pulseNote(m,vel){
+  const t=ctx.currentTime;
+  const o=ctx.createOscillator();o.type='square';o.frequency.value=mf(m);
+  const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(2200,t);f.frequency.exponentialRampToValueAtTime(300,t+.22);
+  const g=ctx.createGain();g.gain.setValueAtTime(.09*vel,t);g.gain.exponentialRampToValueAtTime(.0001,t+.28);
+  o.connect(f);f.connect(g);g.connect(master);g.connect(echoIn);o.start(t);o.stop(t+.3);
+  if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'pulse',mood:MOODS[moodIdx].name});
+ }
+ function ambience(){
+  if(!MUSIC.on)return;
+  const t=ctx.currentTime;const dur=10+Math.random()*14;
+  const nb=ctx.createBuffer(1,ctx.sampleRate*dur,ctx.sampleRate);const nd=nb.getChannelData(0);let lp=0;
+  for(let i=0;i<nd.length;i++){const w=Math.random()*2-1;lp+=.02*(w-lp);nd[i]=lp*Math.sin(Math.PI*i/nd.length)}
+  const src=ctx.createBufferSource();src.buffer=nb;
+  const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=380;
+  const g=ctx.createGain();g.gain.value=.05;
+  src.connect(f);f.connect(g);g.connect(master);g.connect(conv);src.start(t);
+  if(Math.random()<.5)setTimeout(()=>{if(MUSIC.on)bellNote(76+Math.floor(Math.random()*5)*2,.25)},2000+Math.random()*6000);
+  MUSIC._ambT=setTimeout(ambience,dur*700);
+ }
+ let spiralStep=0;
+ function motif(){
+  if(!MUSIC.on)return;
+  const m=MOODS[moodIdx];const chord=m.chords[chordIdx%m.chords.length];
+  const tones=[];chord.forEach(n=>{tones.push(n+12);tones.push(n+24)});
+  const phraseLen=m.motif==='spiral'?8:m.motif==='pulse'?6:m.motif==='signal'?2:3+Math.floor(Math.random()*3);
+  let wait=0;
+  for(let i=0;i<phraseLen;i++){
+   if(Math.random()>m.density+.25)continue;
+   let note;
+   if(m.motif==='spiral'){note=tones[(spiralStep+i)%tones.length]+(Math.floor((spiralStep+i)/tones.length)%2?12:0)}
+   else if(m.motif==='pulse'){note=chord[i%chord.length]+12}
+   else{note=tones[Math.floor(Math.random()*tones.length)]}
+   const vel=.4+Math.random()*.5;const at=wait;
+   setTimeout(()=>{if(!MUSIC.on)return;
+    if(m.motif==='spiral'){i%2?pianoNote(note,vel):stringNote(note,vel,1.8)}
+    else if(m.motif==='pulse'){pulseNote(note,vel)}
+    else if(m.motif==='bell'){bellNote(note,vel)}
+    else if(m.motif==='signal'){bellNote(note,.3)}
+    else{pianoNote(note,vel*.8)}
+   },at);
+   wait+=m.motif==='spiral'?420:m.motif==='pulse'?300:900+Math.random()*1400;
   }
-  MUSIC.timers.push(setTimeout(motif,(t-ctx.currentTime)*1000+3500+Math.random()*6500))};
- /* distant ship ambience: filtered noise swell + rare sonar ping */
- const ambience=()=>{if(!MUSIC.on)return;const t=ctx.currentTime;const dur=10+Math.random()*6;
-  const buf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*dur),ctx.sampleRate),d=buf.getChannelData(0);
-  let lp=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;lp=lp*.985+w*.015;d[i]=lp*3}
-  const src=ctx.createBufferSource();src.buffer=buf;
-  const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=240+Math.random()*300;bp.Q.value=.7;
-  const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+dur*.4);g.gain.linearRampToValueAtTime(0,t+dur);
-  src.connect(bp);bp.connect(g);g.connect(MUSIC.master);g.connect(MUSIC.verbIn);src.start(t);src.stop(t+dur+.1);
-  if(Math.random()<.4){const pt=t+2+Math.random()*4;const o=ctx.createOscillator();o.type='sine';o.frequency.value=740+Math.random()*260;
-   const pg=ctx.createGain();pg.gain.setValueAtTime(.016,pt);pg.gain.exponentialRampToValueAtTime(.0004,pt+3.2);
-   o.connect(pg);pg.connect(MUSIC.master);pg.connect(MUSIC.verbIn);o.start(pt);o.stop(pt+3.4)}
-  MUSIC.timers.push(setTimeout(ambience,dur*1000+4000+Math.random()*8000))};
- pad();MUSIC.timers.push(setTimeout(motif,2600));MUSIC.timers.push(setTimeout(ambience,1200));
- MUSIC.engine='analog-synth-v2';
+  spiralStep+=phraseLen;
+  MUSIC._motT=setTimeout(motif,wait+4000+Math.random()*9000);
+ }
+ function chordCycle(){
+  if(!MUSIC.on)return;
+  if(moodAuto&&ctx.currentTime>moodUntil){moodIdx=(moodIdx+1+Math.floor(Math.random()*2))%MOODS.length;moodUntil=ctx.currentTime+100+Math.random()*80;applyMood()}
+  const m=MOODS[moodIdx];const chord=m.chords[chordIdx%m.chords.length];
+  padVoices(chord,m.bright,Math.random()*.4-.2);
+  chordIdx++;
+  MUSIC._chT=setTimeout(chordCycle,15000+Math.random()*7000);
+ }
+ MUSIC.on=true;
+ moodUntil=ctx.currentTime+120;applyMood();
+ chordCycle();motif();ambience();
 }
