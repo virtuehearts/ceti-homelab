@@ -135,6 +135,235 @@ $('week').onclick=()=>{playing=false;for(let i=0;i<168;i++)tick();render()};$('s
 $('selectedWater').onclick=()=>{water(S.selected);render()};$('selectedHarvest').onclick=()=>harvest(S.selected);$('selectedFlood').onclick=()=>direct(S.selected);$('selectedReplant').onclick=()=>replant(S.selected);$('selectHerb').onchange=()=>{S.selected=+$('selectHerb').value;render()};reset();message('rule','Mission online. Nine herb zones initialized. I will maintain moisture and report growth. Load the local model to activate Mya’s neural runtime.');initRoom3();requestAnimationFrame(frame);
 </script>
 <script>
+/* CETI regula_core identity + block ledger for the plantlab simulation.
+   Mirrors ceti-node spec: secp256k1 identity (identity.dat JSON),
+   node_id = jn1 + HASH160(uncompressed pubkey), CETI fingerprint,
+   blocks = SHA256d(canonical({version,prev_hash,time,nonce,payload}))
+   signed ECDSA-SHA256d-DER (RFC 6979), chained by prev_hash. */
+(function(){
+'use strict';
+/* ---------- byte helpers ---------- */
+const te=new TextEncoder();
+const u8=a=>new Uint8Array(a);
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+const unhex=h=>u8(h.match(/../g).map(x=>parseInt(x,16)));
+const cat=(...arrs)=>{let n=arrs.reduce((s,a)=>s+a.length,0),o=new Uint8Array(n),p=0;for(const a of arrs){o.set(a,p);p+=a.length}return o};
+/* ---------- SHA-256 (sync) ---------- */
+const K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+const rotr=(x,n)=>(x>>>n)|(x<<(32-n));
+function sha256(msg){
+ const H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+ const ml=msg.length,padLen=((ml+9+63)>>6<<6);
+ const buf=new Uint8Array(padLen);buf.set(msg);buf[ml]=0x80;
+ const dv=new DataView(buf.buffer);dv.setUint32(padLen-4,(ml*8)>>>0);dv.setUint32(padLen-8,Math.floor(ml/0x20000000));
+ const w=new Uint32Array(64);
+ for(let off=0;off<padLen;off+=64){
+  for(let i=0;i<16;i++)w[i]=dv.getUint32(off+i*4);
+  for(let i=16;i<64;i++){const s0=rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>>3),s1=rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)|0}
+  let[a,b,c,d,e,f,g,h]=H;
+  for(let i=0;i<64;i++){const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+K256[i]+w[i])|0,S0=rotr(a,2)^rotr(a,13)^rotr(a,22),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)|0;h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+  H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+ }
+ const out=new Uint8Array(32),od=new DataView(out.buffer);H.forEach((x,i)=>od.setUint32(i*4,x>>>0));return out;
+}
+const sha256d=b=>sha256(sha256(b));
+/* ---------- RIPEMD-160 ---------- */
+function ripemd160(msg){
+ const r1=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,7,4,13,1,10,6,15,3,12,0,9,5,2,14,11,8,3,10,14,4,9,15,8,1,2,7,0,6,13,11,5,12,1,9,11,10,0,8,12,4,13,3,7,15,14,5,6,2,4,0,5,9,7,12,2,10,14,1,3,8,11,6,15,13];
+ const r2=[5,14,7,0,9,2,11,4,13,6,15,8,1,10,3,12,6,11,3,7,0,13,5,10,14,15,8,12,4,9,1,2,15,5,1,3,7,14,6,9,11,8,12,2,10,0,4,13,8,6,4,1,3,11,15,0,5,12,2,13,9,7,10,14,12,15,10,4,1,5,8,7,6,2,13,14,0,3,9,11];
+ const s1=[11,14,15,12,5,8,7,9,11,13,14,15,6,7,9,8,7,6,8,13,11,9,7,15,7,12,15,9,11,7,13,12,11,13,6,7,14,9,13,15,14,8,13,6,5,12,7,5,11,12,14,15,14,15,9,8,9,14,5,6,8,6,5,12,9,15,5,11,6,8,13,12,5,12,13,14,11,8,5,6];
+ const s2=[8,9,9,11,13,15,15,5,7,7,8,11,14,14,12,6,9,13,15,7,12,8,9,11,7,7,12,7,6,15,13,11,9,7,15,11,8,6,6,14,12,13,5,14,13,13,7,5,15,5,8,11,14,14,6,14,6,9,12,9,12,5,15,8,8,5,12,9,12,5,14,6,8,13,6,5,15,13,11,11];
+ const rol=(x,n)=>(x<<n)|(x>>>(32-n));
+ const f=(j,x,y,z)=>j<16?x^y^z:j<32?(x&y)|(~x&z):j<48?(x|~y)^z:j<64?(x&z)|(y&~z):x^(y|~z);
+ const K1=[0,0x5a827999,0x6ed9eba1,0x8f1bbcdc,0xa953fd4e],K2=[0x50a28be6,0x5c4dd124,0x6d703ef3,0x7a6d76e9,0];
+ const ml=msg.length,padLen=((ml+9+63)>>6<<6),buf=new Uint8Array(padLen);buf.set(msg);buf[ml]=0x80;
+ const dv=new DataView(buf.buffer);dv.setUint32(padLen-8,(ml*8)>>>0,true);dv.setUint32(padLen-4,Math.floor(ml/0x20000000),true);
+ let h0=0x67452301,h1=0xefcdab89,h2=0x98badcfe,h3=0x10325476,h4=0xc3d2e1f0;
+ for(let off=0;off<padLen;off+=64){
+  const X=[];for(let i=0;i<16;i++)X[i]=dv.getUint32(off+i*4,true);
+  let[a1,b1,c1,d1,e1]=[h0,h1,h2,h3,h4],[a2,b2,c2,d2,e2]=[h0,h1,h2,h3,h4];
+  for(let j=0;j<80;j++){
+   let t=(rol((a1+f(j,b1,c1,d1)+X[r1[j]]+K1[j>>4])|0,s1[j])+e1)|0;a1=e1;e1=d1;d1=rol(c1,10);c1=b1;b1=t;
+   t=(rol((a2+f(79-j,b2,c2,d2)+X[r2[j]]+K2[j>>4])|0,s2[j])+e2)|0;a2=e2;e2=d2;d2=rol(c2,10);c2=b2;b2=t;
+  }
+  const t=(h1+c1+d2)|0;h1=(h2+d1+e2)|0;h2=(h3+e1+a2)|0;h3=(h4+a1+b2)|0;h4=(h0+b1+c2)|0;h0=t;
+ }
+ const out=new Uint8Array(20),od=new DataView(out.buffer);[h0,h1,h2,h3,h4].forEach((x,i)=>od.setUint32(i*4,x>>>0,true));return out;
+}
+const hash160=b=>ripemd160(b); /* CETI signing.py: hash160 = RIPEMD160(pubkey) directly */
+/* ---------- secp256k1 (BigInt) ---------- */
+const P=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn;
+const N=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141n;
+const Gx=0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
+const Gy=0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
+const mod=(a,m)=>((a%m)+m)%m;
+function modInv(a,m){let[or,r]=[mod(a,m),m],[os,s]=[1n,0n];while(r){const q=or/r;[or,r]=[r,or-q*r];[os,s]=[s,os-q*s]}return mod(os,m)}
+function pAdd(p,q){if(!p)return q;if(!q)return p;const[x1,y1]=p,[x2,y2]=q;if(x1===x2&&(y1+y2)%P===0n)return null;const l=x1===x2?mod(3n*x1*x1*modInv(2n*y1,P),P):mod((y2-y1)*modInv(x2-x1,P),P);const x3=mod(l*l-x1-x2,P);return[x3,mod(l*(x1-x3)-y1,P)]}
+function pMul(k,p){let r=null,a=p;while(k){if(k&1n)r=pAdd(r,a);a=pAdd(a,a);k>>=1n}return r}
+const b2i=b=>BigInt('0x'+(hex(b)||'0'));
+const i2b=(i,n)=>unhex(i.toString(16).padStart(n*2,'0'));
+function pubFromSecret(secret){const d=b2i(secret);const[x,y]=pMul(d,[Gx,Gy]);return cat(u8([4]),i2b(x,32),i2b(y,32))}
+function hmac256(key,data){const k=key.length>64?sha256(key):key;const kp=new Uint8Array(64);kp.set(k);const ip=kp.map(x=>x^0x36),op=kp.map(x=>x^0x5c);return sha256(cat(op,sha256(cat(ip,data))))}
+function rfc6979(secret,digest){
+ const bx=cat(i2b(mod(b2i(secret),N),32),i2b(mod(b2i(digest),N),32));
+ let v=new Uint8Array(32).fill(1),k=new Uint8Array(32);
+ k=hmac256(k,cat(v,u8([0]),bx));v=hmac256(k,v);k=hmac256(k,cat(v,u8([1]),bx));v=hmac256(k,v);
+ while(true){v=hmac256(k,v);const cand=b2i(v);if(cand>=1n&&cand<N)return cand;k=hmac256(k,cat(v,u8([0])));v=hmac256(k,v)}
+}
+function derInt(i){let b=i2b(i,32);let j=0;while(j<31&&b[j]===0&&!(b[j+1]&0x80))j++;b=b.slice(j);if(b[0]&0x80)b=cat(u8([0]),b);return cat(u8([2,b.length]),b)}
+function ecdsaSign(secret,digest){
+ const d=b2i(secret),z=b2i(digest),k=rfc6979(secret,digest);
+ const r=mod(pMul(k,[Gx,Gy])[0],N);const s=mod(modInv(k,N)*(z+r*d),N); /* no low-s flip: matches ecdsa sign_digest_deterministic */
+ const body=cat(derInt(r),derInt(s));return cat(u8([0x30,body.length]),body);
+}
+function ecdsaVerify(pub,digest,sig){
+ try{
+  if(pub.length!==65||pub[0]!==4)return false;
+  const Q=[b2i(pub.slice(1,33)),b2i(pub.slice(33,65))];
+  if(sig[0]!==0x30)return false;let p=2;const rd=()=>{if(sig[p++]!==2)return null;const l=sig[p++];const v=b2i(sig.slice(p,p+l));p+=l;return v};
+  const r=rd(),s=rd();if(r===null||s===null||r<1n||r>=N||s<1n||s>=N)return false;
+  const z=b2i(digest),w=modInv(s,N),pt=pAdd(pMul(mod(z*w,N),[Gx,Gy]),pMul(mod(r*w,N),Q));
+  return pt&&mod(pt[0],N)===r;
+ }catch(e){return false}
+}
+/* ---------- identity (ceti-node identity.dat) ---------- */
+const SCHEME='ECDSA-SHA256d-DER-secp256k1';
+function deriveIdentity(secret,prefix,created){
+ const pub=pubFromSecret(secret),h160=hash160(pub),h160hex=hex(h160);
+ const pfx=(prefix||'CETI').toUpperCase().slice(0,12);
+ const fp12=h160hex.slice(0,12).toUpperCase();
+ return{secret,public:pub,public_hex:hex(pub),node_id:'jn1'+h160hex,prefix:pfx,
+  fingerprint:pfx+'-'+fp12.slice(0,4)+'-'+fp12.slice(4,8)+'-'+fp12.slice(8,12),
+  created:created||new Date().toISOString()};
+}
+function identityDict(id){return{scheme:SCHEME,secret:hex(id.secret),public:id.public_hex,node_id:id.node_id,prefix:id.prefix,fingerprint:id.fingerprint,created:id.created}}
+function identityFromDict(d){
+ if(!d||typeof d.secret!=='string')throw new Error('identity.dat: missing secret');
+ const secret=unhex(d.secret);if(secret.length!==32)throw new Error('identity.dat: secret must be 32 bytes');
+ const id=deriveIdentity(secret,d.prefix,d.created);
+ if(d.public&&d.public!==id.public_hex)throw new Error('identity.dat: public key does not match secret');
+ if(d.node_id&&d.node_id!==id.node_id)throw new Error('identity.dat: node_id does not match secret');
+ return id;
+}
+function newIdentity(){while(true){const s=crypto.getRandomValues(new Uint8Array(32));const d=b2i(s);if(d>=1n&&d<N)return deriveIdentity(s)}}
+function signPayload(id,payloadBytes){return hex(ecdsaSign(id.secret,sha256d(payloadBytes)))}
+/* ---------- chain (regula_core CRegulaBlock) ---------- */
+const VERSION=1,GENESIS_PREV='00'.repeat(32),GENESIS_TAG='CHAMBER_ZERO_SIGNED_DISK_LOCK';
+const escAscii=s=>s.replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+function canonical(v){
+ if(typeof v==='string')return escAscii(JSON.stringify(v));
+ if(v===null||typeof v!=='object')return JSON.stringify(v);
+ if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
+ return '{'+Object.keys(v).sort().map(k=>escAscii(JSON.stringify(k))+':'+canonical(v[k])).join(',')+'}';
+}
+const canonicalBlock=b=>te.encode(canonical({version:b.version,prev_hash:b.prev_hash,time:b.time,nonce:b.nonce,payload:b.payload}));
+function makeBlock(id,payload,prev){
+ const b={version:VERSION,prev_hash:prev,time:Math.floor(Date.now()/1000),nonce:hex(crypto.getRandomValues(new Uint8Array(8))),payload,node_id:id.node_id};
+ const c=canonicalBlock(b);b.block_hash=hex(sha256d(c));b.sysop_sig=signPayload(id,c);
+ return{version:b.version,prev_hash:b.prev_hash,time:b.time,nonce:b.nonce,payload:b.payload,node_id:b.node_id,sysop_sig:b.sysop_sig,block_hash:b.block_hash};
+}
+function verifyChain(blocks,id){
+ let prev=GENESIS_PREV,foreign=0;
+ for(let i=0;i<blocks.length;i++){const b=blocks[i];
+  const c=canonicalBlock(b);
+  if(hex(sha256d(c))!==b.block_hash)return{ok:false,height:blocks.length,failed_at:i,reason:'block hash mismatch'};
+  if(b.prev_hash!==prev)return{ok:false,height:blocks.length,failed_at:i,reason:'prev_hash link broken'};
+  if(id&&b.node_id===id.node_id){if(!ecdsaVerify(id.public,sha256d(c),unhex(b.sysop_sig||'')))return{ok:false,height:blocks.length,failed_at:i,reason:'sysop signature invalid'}}
+  else foreign++;
+  prev=b.block_hash;
+ }
+ return{ok:true,height:blocks.length,tip:prev,foreign};
+}
+/* ---------- sim integration ---------- */
+const ID_KEY='ceti-plantlab-identity',CHAIN_KEY='ceti-plantlab-chain';
+let ID=null,CHAIN=[],lastVerify=null;
+const $id=id=>document.getElementById(id);
+const tty=s=>{try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}};
+const stamp=()=>({sim_day:1+Math.floor((window.S?S.h:0)/24),sim_hour:window.S?S.h:0});
+function saveAll(){try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify(CHAIN))}catch(e){}}
+function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:GENESIS_PREV}
+function commit(payload){
+ if(!ID)return null;
+ const b=makeBlock(ID,payload,tipHash());CHAIN.push(b);saveAll();
+ tty('[CHAIN] #'+(CHAIN.length-1)+' '+payload.kind+' · '+b.block_hash.slice(0,12)+'…');
+ renderChain();return b;
+}
+window.__chainCommit=commit;
+window.__chain={get id(){return ID},get blocks(){return CHAIN},commit,verify:()=>verifyChain(CHAIN,ID),identityDict:()=>identityDict(ID),exportChain:()=>JSON.stringify(CHAIN,null,1)+'\n'};
+function download(name,text){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function chainStatus(){
+ if(!lastVerify)return'not verified yet';
+ return lastVerify.ok?('regula_core: OK · block ledger: OK'+(lastVerify.foreign?' · '+lastVerify.foreign+' block(s) signed by a previous identity (hash/link verified)':'')):('regula_core: FAIL at block '+lastVerify.failed_at+' · '+lastVerify.reason);
+}
+function renderChain(){
+ const el=$id('chainPanel');if(!el)return;
+ $id('idFingerprint').textContent=ID?ID.fingerprint:'—';
+ $id('idNode').textContent=ID?ID.node_id:'—';
+ $id('idPub').textContent=ID?ID.public_hex.slice(0,26)+'…':'—';
+ $id('chainStatus').textContent=chainStatus();
+ $id('chainMeta').textContent='height '+CHAIN.length+' · tip '+tipHash().slice(0,22)+'…';
+ const list=$id('chainList');list.innerHTML='';
+ CHAIN.slice(-10).reverse().forEach((b,i)=>{
+  const d=document.createElement('div');d.style.cssText='font:10px ui-monospace,monospace;color:#9fc6cf;padding:3px 0;border-bottom:1px solid #1b2c35';
+  const h=CHAIN.length-1-i;
+  d.textContent='#'+h+' '+String(b.payload.kind||'?')+' · '+b.block_hash.slice(0,14)+'… · prev '+b.prev_hash.slice(0,8)+'… · sig '+String(b.sysop_sig).slice(0,10)+'…';
+  list.appendChild(d);
+ });
+ const tip=$id('tip');if(tip)tip.textContent='regula_core · signed · block '+CHAIN.length+' · '+tipHash().slice(0,22)+'…';
+}
+function buildPanel(){
+ const sec=document.createElement('section');sec.className='panel wide';sec.id='chainPanel';sec.style.gridColumn='1/-1';
+ sec.innerHTML='<div class="panelhead"><div><div class="eyebrow">REGULA_CORE / IDENTITY + BLOCK LEDGER</div><h2 style="font-size:15px">CETI node identity &amp; local chain</h2></div><span class="tag" id="chainMeta">height 0</span></div>'
+ +'<div style="font:12px ui-monospace,monospace;line-height:1.7">'
+ +'<div>Fingerprint <strong id="idFingerprint" style="color:#71f5e6">—</strong></div>'
+ +'<div>Node <span id="idNode" style="color:#9fc6cf">—</span></div>'
+ +'<div>Public <span id="idPub" style="color:#9fc6cf">—</span></div>'
+ +'<div id="chainStatus" style="color:#39ff14">—</div></div>'
+ +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">'
+ +'<button id="btnSaveId">Save identity.dat</button><button id="btnLoadId">Load identity.dat</button><button id="btnNewId">New identity</button>'
+ +'<button id="btnExportChain">Export chain</button><button id="btnImportChain">Import chain</button><button id="btnVerifyChain">Verify chain</button></div>'
+ +'<div id="chainList"></div>'
+ +'<div style="font-size:11px;color:#8ba6ae;margin-top:6px">Every action and every Mya log line is committed as a signed regula_core block. The secret key never leaves this browser — identity.dat is its only backup. Treat it like a key.</div>'
+ +'<input type="file" id="idFile" accept=".dat,.json" style="display:none"/><input type="file" id="chainFile" accept=".json" style="display:none"/>';
+ const logEl=$id('log');const anchor=logEl?logEl.closest('section'):null;
+ if(anchor)anchor.after(sec);else document.querySelector('main').appendChild(sec);
+ $id('btnSaveId').onclick=()=>{download('identity.dat',JSON.stringify(identityDict(ID),null,2)+'\n');tty('[ID] identity.dat saved · '+ID.fingerprint);commit({kind:'identity_exported',fingerprint:ID.fingerprint,...stamp()})};
+ $id('btnLoadId').onclick=()=>$id('idFile').click();
+ $id('idFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const nid=identityFromDict(JSON.parse(t));commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] identity loaded · '+ID.fingerprint);commit({kind:'identity_loaded',fingerprint:ID.fingerprint,...stamp()})}catch(err){tty('[ID] load failed · '+err.message);alert('Identity load failed: '+err.message)}})};
+ $id('btnNewId').onclick=()=>{if(!confirm('Generate a NEW identity? The old key stays valid for old blocks, but new blocks will sign with the new key. Save identity.dat first if you want to keep the old one.'))return;const nid=newIdentity();commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] new identity · '+ID.fingerprint)};
+ $id('btnExportChain').onclick=()=>{download('ceti-plantlab-chain.json',window.__chain.exportChain());tty('[CHAIN] exported · height '+CHAIN.length)};
+ $id('btnImportChain').onclick=()=>$id('chainFile').click();
+ $id('chainFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const blocks=JSON.parse(t);if(!Array.isArray(blocks))throw new Error('chain file must be a JSON array of blocks');const v=verifyChain(blocks,ID);if(!v.ok)throw new Error('chain invalid at block '+v.failed_at+': '+v.reason);if(!confirm('Replace the local chain with the imported one (height '+blocks.length+')?'))return;CHAIN=blocks;lastVerify=v;saveAll();renderChain();tty('[CHAIN] imported · height '+CHAIN.length);commit({kind:'chain_imported',height:CHAIN.length,...stamp()})}catch(err){tty('[CHAIN] import failed · '+err.message);alert('Chain import failed: '+err.message)}})};
+ $id('btnVerifyChain').onclick=()=>{lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[CHAIN] verify · '+(lastVerify.ok?'OK · height '+lastVerify.height:'FAIL at '+lastVerify.failed_at+' · '+lastVerify.reason))};
+}
+/* ---------- boot ---------- */
+function boot(){
+ try{const raw=localStorage.getItem(ID_KEY);ID=raw?identityFromDict(JSON.parse(raw)):newIdentity()}catch(e){ID=newIdentity()}
+ try{const raw=localStorage.getItem(CHAIN_KEY);CHAIN=raw?JSON.parse(raw):[]}catch(e){CHAIN=[]}
+ if(!Array.isArray(CHAIN))CHAIN=[];
+ const fresh=!CHAIN.length;
+ if(fresh){
+  CHAIN.push(makeBlock(ID,{kind:'genesis',genesis:GENESIS_TAG,node_id:ID.node_id,fingerprint:ID.fingerprint,sim:'ceti-plantlab'},GENESIS_PREV));
+  if(window.ledger&&Array.isArray(ledger))for(const r of ledger)CHAIN.push(makeBlock(ID,{kind:'sim_log',log_kind:r.kind,detail:String(r.detail).slice(0,300),sim_hour:r.sim_hour,sim_day:1+Math.floor(r.sim_hour/24)},tipHash()));
+ }
+ lastVerify=verifyChain(CHAIN,ID);saveAll();
+ buildPanel();renderChain();
+ tty('[OK] regula_core identity · '+ID.fingerprint);
+ tty('[CHAIN] height '+CHAIN.length+' · '+(lastVerify.ok?'verify OK':'verify FAIL'));
+ if(fresh)commit({kind:'boot',sim:'ceti-plantlab',fingerprint:ID.fingerprint,...stamp()});
+ /* hook every sim log entry + resets into the chain */
+ if(typeof window.log==='function'){const _log=window.log;window.log=function(kind,detail){_log(kind,detail);commit({kind:'sim_log',log_kind:String(kind),detail:String(detail).slice(0,300),...stamp()})}}
+ if(typeof window.reset==='function'){const _reset=window.reset;window.reset=function(){_reset();commit({kind:'sim_reset',epoch:window.epoch||0,...stamp()})}}
+ setInterval(renderChain,4000);
+}
+boot(); /* script sits at body end: DOM above exists, hooks land before custodian init */
+/* test hooks (harmless in production) */
+window.__regula={sha256,sha256d,ripemd160,hash160,pubFromSecret,ecdsaSign,ecdsaVerify,deriveIdentity,identityFromDict,identityDict,makeBlock,verifyChain,canonical,hex,unhex};
+})();
+</script>
+<script>
 /* ===== CETI Custodian upgrade: Qwen-run greenhouse, weather, game feel, music ===== */
 (function(){
 "use strict";
@@ -179,7 +408,8 @@ const repSec=document.createElement('section');repSec.className='panel wide';rep
 repSec.innerHTML='<div class="panelhead"><div><div class="eyebrow">05 / Weekly reports</div><h2>Mya\'s greenhouse journal</h2></div><span class="tag" id="repCount">0 reports</span></div><div id="repList" style="padding:14px 16px;line-height:1.6;color:#c5d6d4">First weekly report lands on Day 7. Mya tracks growth, water, weather and harvests, then writes it up for you.</div>';
 const pow=$id('proof-of-work');if(pow)pow.before(repSec);else document.body.appendChild(repSec);
 function tty(s){try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}}
-function say(text,chat){CUST.lastSay=text;window.__custNote=text;let el=$id('myaSay');if(el)el.textContent=text;bubble.style.opacity=1;if(chat)message('ai',text)}
+const chainCommit=p=>{try{if(window.__chainCommit)window.__chainCommit(p)}catch(e){}};
+function say(text,chat){CUST.lastSay=text;chainCommit({kind:'mya_log',text:String(text).slice(0,280),sim_day:1+Math.floor(S.h/24),sim_hour:S.h});window.__custNote=text;let el=$id('myaSay');if(el)el.textContent=text;bubble.style.opacity=1;if(chat)message('ai',text)}
 function setSlider(id,v){let el=$id(id);if(!el)return;el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));render()}
 /* ---------- Rule custodian: deterministic optimal-growth policy ---------- */
 function ruleDecide(){
@@ -297,7 +527,7 @@ function runCommand(q){
 }
 $id('chatForm').onsubmit=async e=>{
  e.preventDefault();let q=$id('question').value.trim();if(!q||busy)return;$id('question').value='';message('user',q);
- let cmd=runCommand(q);if(cmd){message('ai',cmd);say(cmd);tty('[JERO>MYA] '+q);tty('[MYA] '+cmd);return}
+ let cmd=runCommand(q);if(cmd){message('ai',cmd);say(cmd);tty('[JERO>MYA] '+q);tty('[MYA] '+cmd);chainCommit({kind:'chat',from:'jero',text:q.slice(0,200),reply:cmd.slice(0,280),sim_day:1+Math.floor(S.h/24),sim_hour:S.h});return}
  if(!modelReady){let st=snapshot();let ready=st.zones.filter(z=>z.growth>=73&&z.health>=40&&!z.dead);let dry=[...st.zones].filter(z=>!z.dead).sort((a,b)=>a.moisture-b.moisture)[0];
   message('ai','Day '+(1+Math.floor(S.h/24))+', '+WX.summary().today.toLowerCase()+' outside ('+WX.summary().outside_c+'°C). '+(ready.length?ready[0].id+' is ready to harvest. ':'Nothing harvest-ready yet. ')+(dry?dry.id+' is driest at '+dry.moisture+'% soil. ':'')+'Reservoir '+(st.reservoir_ml/1000).toFixed(1)+' L. Load my Qwen model above for full conversation — commands like "water the basil" work either way.');return}
  let body=message('ai','Generating…');
@@ -350,7 +580,7 @@ musicStart();
 document.addEventListener('visibilitychange',()=>{if(MUSIC.ctx){if(document.hidden)MUSIC.ctx.suspend();else if(MUSIC.on)MUSIC.ctx.resume()}});
 /* ---------- Custodian toggle + HUD ---------- */
 $id('custToggle').onclick=()=>{CUST.on=!CUST.on;$id('custToggle').textContent=CUST.on?'ON':'OFF';if(CUST.on){$id('auto').checked=false;say('Custodian mode on. I will water, light and warm the greenhouse myself — watch the sliders move.',true)}else{$id('auto').checked=true;say('Custodian off. The plain rule controller waters now; I will just watch.')}};
-let _lastDay=-1;setInterval(()=>{try{let w=WX.at(S.h);let _d=Math.floor(S.h/24);if(_d!==_lastDay){_lastDay=_d;tty('[WX] Day '+(_d+1)+' · '+w.label+' · '+w.outside+'C outside · sun '+w.sunFactor+' · snow '+w.snow)}$id('wxTag').textContent=w.label+' · '+w.outside+'°C outside';$id('dayFill').style.width=((S.h%24)/24*100)+'%';$id('repTag').textContent='Report: Day '+(CUST.week+1)*7}catch(e){}},600);
+let _lastDay=-1;setInterval(()=>{try{let w=WX.at(S.h);let _d=Math.floor(S.h/24);if(_d!==_lastDay){_lastDay=_d;tty('[WX] Day '+(_d+1)+' · '+w.label+' · '+w.outside+'C outside · sun '+w.sunFactor+' · snow '+w.snow);chainCommit({kind:'weather',day:_d+1,label:w.label,outside:w.outside,sun:w.sunFactor,snow:w.snow,sim_day:_d+1,sim_hour:S.h})}$id('wxTag').textContent=w.label+' · '+w.outside+'°C outside';$id('dayFill').style.width=((S.h%24)/24*100)+'%';$id('repTag').textContent='Report: Day '+(CUST.week+1)*7}catch(e){}},600);
 
 /* ---------- Layout: habitat first, one-line controls, slim stats ---------- */
 (function(){
