@@ -70,3 +70,25 @@ time, nonce, payload}))`, signed ECDSA-SHA256d-DER (RFC 6979), chained by
 exportable/importable as JSON and verifiable in-page; exported chains verify
 under ceti-node's own rules. Source: `web/plantlab/chain.js` (inlined into
 the deployed page).
+
+## Ops layer: lamps, voice, marketplace
+
+- **Grow lamps:** 3 racks × two 20W lamps, board-controlled per rack. Mya
+  optimizes lamp use against window light and rack need; at night she runs a
+  partial rotation (max 2 lamps) for dark rest and lower power draw. The
+  hardware panel shows live watts, daily kWh, and cost; every lamp change is
+  a signed `lamp_power` chain block. Manual toggles override until AUTO is
+  re-armed.
+- **Mya voice:** 23 pre-rendered Mya-03 (PocketTTS) clips in
+  `web/plantlab/audio/` — refill/harvest/replant reminders, marketplace
+  sale/listing, weekly report, morning, soggy-soil and lamp lines. The
+  custodian bubble is a visual-novel card (Mya portrait, close button) with
+  a green sysop action button when a manual task is needed: refill the jug,
+  harvest, or replant.
+- **Marketplace recoup sim:** list 10g herb units at CA$5 (Facebook
+  Marketplace, local pickup). Buyers arrive over sim hours (~1 in 7
+  no-shows). Revenue tracks against the verified CA$177.37 build cost with a
+  recoup progress bar; listings, sales, and no-shows are chain blocks.
+- **Bitcoin address:** the identity panel derives the P2PKH address from
+  the identity key (compressed pubkey, base58check) for display, with a
+  warning not to fund a browser-held sim key.
