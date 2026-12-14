@@ -75,10 +75,14 @@ and files a weekly report every Day 7. One sim day is three minutes.
 
 ![Economy panel: payback, Bitcoin treasury, upgrades](docs/screenshots/05-economy-treasury.png)
 
-![Winter Protocol top: mission clock, CETI World habitat, story mode](docs/screenshots/06-winter-protocol-top.png)
+![CETI Workshop: WebGL back-workshop scene with diagnostic bench and laptop](docs/screenshots/06-winter-protocol-top.png)
 | Sound engine VST rack — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
 
 ## The simulation in detail
+
+**CETI World (WebGL).** The habitat runs a native WebGL engine (no libraries, ~11k triangles, software fallback when WebGL is unavailable). The three locations are real scenes driven by live simulation state: Window Apartment renders the racks, CETI Workshop renders the back workshop — diagnostic bench, ESP32-C3 board, pump bank and the CETI laptop — and Corner Café renders the herb order counter. Everything is tappable: plants, board, laptop, reservoir and counter all act on the sim.
+
+
 
 **Greenhouse.** 9 herbs (basil, oregano, parsley, mint, thyme,
 cilantro, chives, sage, rosemary) on 3 racks by a Toronto winter
