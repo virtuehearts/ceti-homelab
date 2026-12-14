@@ -186,11 +186,17 @@ function buildMarketplace(){
  mktRender();
 }
 /* ---------- visual-novel bubble + green sysop actions ---------- */
-let bubbleClosed=false;
+let bubbleClosed=false;let bubbleClosedUntil=0;let bubbleHideT=null;let snoozedAction='';
 const ACT={refillPrompted:false,deadPrompted:{},harvestPrompted:{},lastDay:1};
 function rebuildBubble(){
  const b=$id('myaBubble');if(!b)return;
  b.style.pointerEvents='auto'; /* original bubble was pointer-events:none (text overlay) — buttons need hits */
+ /* overlay the bubble on the 3D habitat canvas */
+ const garden=$id('garden');let host=null;
+ if(garden){host=garden.parentElement;
+  if(!host.classList.contains('habitatWrap')){const wrap=document.createElement('div');wrap.className='habitatWrap';wrap.style.position='relative';garden.parentNode.insertBefore(wrap,garden);wrap.appendChild(garden);host=wrap}}
+ if(host){host.appendChild(b);
+  b.style.cssText='position:absolute;left:10px;right:10px;bottom:10px;z-index:30;pointer-events:auto;background:rgba(4,18,14,.92);border:1px solid #71f5e6;border-radius:10px;padding:10px;box-shadow:0 6px 24px rgba(0,0,0,.55)'}
  const prevText=($id('myaSay')||{}).textContent||'';
  b.innerHTML='<div style="display:flex;gap:10px;align-items:flex-start">'
  +'<img src="'+AVATAR+'" alt="Mya" style="width:54px;height:54px;border-radius:50%;border:2px solid #71f5e6;object-fit:cover;flex:0 0 auto"/>'
@@ -200,9 +206,14 @@ function rebuildBubble(){
  +'<div style="display:flex;justify-content:flex-end;margin-top:6px"><button id="myaClose" style="font-size:11px;padding:3px 9px">✕ Close</button></div>'
  +'</div></div>';
  if(prevText)$id('myaSay').textContent=prevText;
- const closeIt=e=>{if(e){e.stopPropagation();e.preventDefault()}bubbleClosed=true;b.style.display='none'};
+ const closeIt=e=>{if(e){e.stopPropagation();e.preventDefault()}bubbleClosed=true;bubbleClosedUntil=Date.now()+45000;const ab=document.querySelector('#myaAction button');snoozedAction=ab?ab.textContent:'';b.style.display='none'};
  $id('myaClose').addEventListener('pointerdown',closeIt);$id('myaClose').addEventListener('click',closeIt);
- const obs=new MutationObserver(()=>{if(!bubbleClosed&&b.style.display==='none')b.style.display=''});
+ const obs=new MutationObserver(()=>{
+  if(Date.now()<bubbleClosedUntil){b.style.display='none';return} /* manual close suppresses routine popups briefly */
+  bubbleClosed=false;b.style.display='';
+  clearTimeout(bubbleHideT);
+  bubbleHideT=setTimeout(()=>{const a=$id('myaAction');if(!a||!a.children.length)b.style.display='none'},9000);
+ });
  obs.observe($id('myaSay'),{childList:true,characterData:true,subtree:true});
 }
 function setAction(label,fn){
@@ -213,10 +224,13 @@ function setAction(label,fn){
  btn.textContent=label;
  btn.style.cssText='background:#1d5c2e;color:#eaffea;border:1px solid #39ff14;font-weight:700;padding:9px 14px;font-size:13px;width:100%';
  btn.onclick=fn;a.appendChild(btn);
- const b=$id('myaBubble');if(b&&bubbleClosed){bubbleClosed=false;b.style.display=''}
+ clearTimeout(bubbleHideT); /* action prompts stay until acted on or closed */
+ const b=$id('myaBubble');
+ if(b){const snoozed=Date.now()<bubbleClosedUntil&&label===snoozedAction;
+  if(!snoozed){bubbleClosed=false;bubbleClosedUntil=0;b.style.display=''}}
 }
 function opsTick(){
- const bb=$id('myaBubble');if(bb&&bubbleClosed&&bb.style.display!=='none')bb.style.display='none';
+ const bb=$id('myaBubble');if(bb&&Date.now()<bubbleClosedUntil&&bb.style.display!=='none')bb.style.display='none';
  /* power accounting */
  const dh=Math.max(0,S.h-POW.lastH);POW.lastH=S.h;
  if(dh>0){const wh=totalWatts()*dh;POW.wh+=wh;POW.dayWh+=wh}
@@ -279,7 +293,7 @@ function init(){
  }catch(e){}
  /* background model load: start Qwen without blocking the sim */
  try{
-  if(navigator.gpu&&typeof modelReady!=='undefined'&&!modelReady){
+  if(typeof modelReady!=='undefined'&&!modelReady){
    const kick=()=>{const lb=$id('load');if(lb&&!modelReady&&!loading){tty('[OK] Qwen custodian model loading in background');lb.click()}};
    if(window.requestIdleCallback)requestIdleCallback(kick,{timeout:4000});else setTimeout(kick,1500);
   }
