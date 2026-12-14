@@ -2,7 +2,7 @@
 
 **Mission CETI: Keeping Jero's Plants Alive** — a cheap, local-first,
 AI-decided plant watering system built from Temu parts, plus the
-Window Herb Lab simulation that designs its 9-zone upgrade.
+Herb Life 3D simulation that designs its 9-zone upgrade.
 
 Live simulation: https://ceti.darknet.ca/plantlab/
 
@@ -26,7 +26,7 @@ No cloud app, no Tuya, no account. Everything runs on your own iron.
   9 sensors on a CD74HC4067 16:1 multiplexer, 9 normally-closed 12V
   valves on an MCP23017 expander, one shared 12V pump, grow-light
   strips. Estimated CA$140–210. This is the real-hardware version of
-  the Window Herb Lab simulation in `web/plantlab/`.
+  the Herb Life 3D simulation in `web/plantlab/`.
 
 ## Layout
 
@@ -35,7 +35,7 @@ No cloud app, no Tuya, no account. Everything runs on your own iron.
 - `firmware/` — ESP32 MicroPython node firmware: `main.py` (v1),
   `main_9zone.py` (9-zone).
 - `docs/` — build plans, parts lists, wiring, power budget.
-- `web/plantlab/` — the Window Herb Lab V3 simulation (single HTML file).
+- `web/plantlab/` — the Herb Life 3D V4 simulation (single HTML file, live at ceti.darknet.ca/plantlab).
 
 ## Safety design
 
