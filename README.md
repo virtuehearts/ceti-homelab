@@ -53,3 +53,20 @@ December rule for Toronto indoor plants: they die of overwatering,
 not thirst — presets stay conservative until the logs say otherwise.
 
 Part of the CETI project: https://ceti.darknet.ca/
+
+## Identity & chain (regula_core)
+
+The simulation carries a real CETI node identity, per the ceti-node spec:
+a secp256k1 keypair generated in the browser, `node_id = jn1 + RIPEMD160(pubkey)`,
+fingerprint `CETI-XXXX-XXXX-XXXX`. **Save identity.dat** downloads the exact
+`identity.dat` JSON format CETI nodes use (scheme / secret / public / node_id /
+prefix / fingerprint / created) — it loads back into the sim and into CETI's
+own `NodeIdentity.from_identity_dict`. The secret never leaves the browser.
+
+Every sim action and every Mya custodian log line is committed as a
+regula_core block: `block_hash = SHA256d(canonical({version, prev_hash,
+time, nonce, payload}))`, signed ECDSA-SHA256d-DER (RFC 6979), chained by
+`prev_hash` from a `CHAMBER_ZERO_SIGNED_DISK_LOCK` genesis. The chain is
+exportable/importable as JSON and verifiable in-page; exported chains verify
+under ceti-node's own rules. Source: `web/plantlab/chain.js` (inlined into
+the deployed page).
