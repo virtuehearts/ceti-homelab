@@ -9,6 +9,10 @@ const tty=s=>{try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}};
 const chainCommit=p=>{try{if(window.__chainCommit)window.__chainCommit(p)}catch(e){}};
 const stamp=()=>({sim_day:1+Math.floor(S.h/24),sim_hour:S.h});
 const say=(t,c)=>{try{if(window.__say)window.__say(t,c)}catch(e){}};
+window.__sysopName=()=>{try{return localStorage.getItem('ceti-plantlab-sysop')||'sysop'}catch(e){return 'sysop'}};
+let namePending=false;
+function gotoTerminal(){const q=$id('question');const f=$id('chatForm');if(f)f.scrollIntoView({behavior:'smooth',block:'center'});if(q){q.value='/sysopname: ';q.focus();try{q.setSelectionRange(q.value.length,q.value.length)}catch(e){}}}
+window.__sysopNamed=w=>{namePending=false;setAction(null);tty('[MYA] sysop name set: '+w)};
 const AVATAR='__MYA_FACE_URI__';
 /* ---------- voice (pre-rendered Mya-03 clips) ---------- */
 const VOICE={on:true,el:null,last:''};
@@ -205,13 +209,14 @@ function opsTick(){
  const day=1+Math.floor(S.h/24);
  if(day!==POW.day){log('POWER','Day '+(day-1)+' lamps used '+(POW.dayWh/1000).toFixed(2)+' kWh ≈ CA$'+(POW.dayWh/1000*KWH_CAD).toFixed(2));POW.day=day;POW.dayWh=0;lampOptimize(lampTarget)}
  if(day!==ACT.lastDay){ACT.lastDay=day;playLine('morning')}
- /* green sysop actions, priority: refill > replant > harvest */
+ /* green sysop actions, priority: name > refill > replant > harvest */
+ if(namePending){setAction('✏️ Set sysop name',()=>gotoTerminal());return}
  if(S.tank<800){
   setAction('💧 Refill reservoir ('+Math.round(S.tank)+' mL left)',()=>{
    S.tank=5000;log('REFILL','Sysop refilled reservoir to 5.0 L');chainCommit({kind:'sysop_refill',tank_ml:5000,...stamp()});
-   playLine('refill_done');say('Thank you, Jero — reservoir topped up to 5 litres. The herbs are safe.');setAction(null);render();
+   playLine('refill_done');say('Thank you, '+window.__sysopName()+' — reservoir topped up to 5 litres. The herbs are safe.');setAction(null);render();
   });
-  if(!ACT.refillPrompted){ACT.refillPrompted=true;playLine('refill');say('Jero, the reservoir is running low — '+Math.round(S.tank)+' mL left. Tap the green button to refill the jug.')}
+  if(!ACT.refillPrompted){ACT.refillPrompted=true;playLine('refill');say(window.__sysopName()+', the reservoir is running low — '+Math.round(S.tank)+' mL left. Tap the green button to refill the jug.')}
  }else{
   ACT.refillPrompted=false;
   const deadI=S.plants.findIndex(p=>p.dead);
@@ -246,6 +251,27 @@ function init(){
  setInterval(()=>{try{opsTick()}catch(e){}},1000);
  setInterval(()=>{try{mktRender()}catch(e){}},5000);
  const barLabel=bar?bar.querySelector('span'):null;if(barLabel){barLabel.style.cursor='pointer';barLabel.title='Show Mya dialogue';barLabel.onclick=()=>{bubbleClosed=false;const bb=$id('myaBubble');if(bb)bb.style.display=''}};
+ /* first-run greeting: ask the sysop for a name */
+ try{
+  const existingName=localStorage.getItem('ceti-plantlab-sysop');
+  if(!existingName){
+   namePending=true;
+   setTimeout(()=>{if(!namePending)return;say('Welcome to the greenhouse. I am Mya, your custodian. Before we begin, sysop — what name shall I call you? Tap my message and type any 8-letter word.');playLine('greeting');tty('[MYA] first-run greeting · awaiting sysop name');if(window.__chainCommit)__chainCommit({kind:'greeting',sim_day:1,sim_hour:S.h})},3200);
+   const b=$id('myaBubble');if(b)b.addEventListener('click',e=>{if(namePending&&e.target.id!=='myaClose')gotoTerminal()});
+  }else if(!localStorage.getItem('ceti-plantlab-greeted')){
+   localStorage.setItem('ceti-plantlab-greeted','1');
+   setTimeout(()=>{say('Welcome back, '+existingName+'. The greenhouse kept running while you were away — check the chain below for everything I did.');tty('[MYA] welcome back, '+existingName)},3200);
+  }
+ }catch(e){}
+ /* background model load: start Qwen without blocking the sim */
+ try{
+  if(navigator.gpu&&typeof modelReady!=='undefined'&&!modelReady){
+   const kick=()=>{const lb=$id('load');if(lb&&!modelReady&&!loading){tty('[OK] Qwen custodian model loading in background');lb.click()}};
+   if(window.requestIdleCallback)requestIdleCallback(kick,{timeout:4000});else setTimeout(kick,1500);
+  }
+ }catch(e){}
+ let modelAnnounced=false;
+ setInterval(()=>{try{if(typeof modelReady!=='undefined'&&modelReady&&!modelAnnounced){modelAnnounced=true;tty('[OK] Qwen custodian model ready — decisions now model-led')}}catch(e){}},2000);
  tty('[OK] lamp board online · 3 racks × 2×20W · auto-optimize armed');
  tty('[OK] marketplace sim online · 10g units · CA$5 · recoup target CA$'+SETUP_COST.toFixed(2));
 }
