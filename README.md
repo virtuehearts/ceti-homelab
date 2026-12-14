@@ -96,7 +96,7 @@ the moments that matter: first-run greeting, "the reservoir is low",
 per-herb harvest calls, sales, weekly reports. Toggle in the
 custodian bar.
 
-**Sound engine.** Open the SOUND ENGINE / VST RACK panel and watch
+**Sound engine.** Open the SOUND ENGINE panel and watch
 the music being made:
 
 - *Unit 1 — Analog synth.* Six moods (Deep Drift, Spiral, Pulse,
