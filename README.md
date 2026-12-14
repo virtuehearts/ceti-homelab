@@ -74,6 +74,8 @@ and files a weekly report every Day 7. One sim day is three minutes.
 | ![Sound engine rack](docs/screenshots/03-sound-engine-rack.png) | ![regula_core identity](docs/screenshots/04-regula-core-identity.png) |
 
 ![Economy panel: payback, Bitcoin treasury, upgrades](docs/screenshots/05-economy-treasury.png)
+
+![Winter Protocol top: mission clock, CETI World habitat, story mode](docs/screenshots/06-winter-protocol-top.png)
 | Sound engine VST rack — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
 
 ## The simulation in detail
@@ -144,6 +146,15 @@ hard; a few dollars a month). Revenue minus electricity covers the
 CA$177.37 build cost at about the two-month mark. The economy panel
 shows the net position and a payback ETA from the last 7 days of
 sales.
+
+**Winter Protocol story mode.** Five chapters ride on top of the
+sim — Boot sequence, First harvest, Blackout, Neighborhood market,
+Sovereign node — unlocking as the greenhouse actually reaches those
+moments. Mya's story choices have real effects (resilient vs
+high-output growth, riding out a blackout), every chapter is sealed
+on the chain, and the journal exports as JSON. Location cards
+(Window Apartment / CETI Workshop / Corner Café) jump between the
+habitat, the hardware bench, and the marketplace.
 
 **Bitcoin treasury and upgrades.** At payback, Mya proposes the
 split: store 50% of earnings in Bitcoin for future CETI projects,
