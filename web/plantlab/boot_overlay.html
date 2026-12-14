@@ -1,0 +1,61 @@
+<div id="cetiBoot" style="position:fixed;inset:0;z-index:9999;background:#020608;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .45s">
+<canvas id="cetiBootCv" width="240" height="160" style="width:min(88vw,480px);image-rendering:pixelated;image-rendering:crisp-edges"></canvas>
+<div id="cetiBootTxt" style="font:11px ui-monospace,monospace;letter-spacing:.22em;color:#71f5e6">CETI // PLANTLAB</div>
+<div id="cetiBootSub" style="font:10px ui-monospace,monospace;letter-spacing:.14em;color:#4d7a85">REGULA_CORE · WAKING THE GREENHOUSE…</div>
+</div>
+<script>
+(function(){
+ var cv=document.getElementById('cetiBootCv');if(!cv)return;var c=cv.getContext('2d');c.imageSmoothingEnabled=false;
+ var W=240,H=160,t0=performance.now(),done=false;
+ /* pixel towers: [x,w,hue] */
+ var towers=[[8,16],[30,12],[48,20],[74,14],[96,18],[122,12],[142,20],[166,14],[188,18],[212,14]];
+ var wins=[];for(var i=0;i<70;i++)wins.push([Math.random(),Math.random(),Math.random()]);
+ var stars=[];for(var j=0;j<40;j++)stars.push([Math.random()*W,Math.random()*70,Math.random()]);
+ var LET={C:['1110','1000','1000','1000','1110'],E:['1111','1000','1110','1000','1111'],T:['1111','0110','0110','0110','0110'],I:['111','010','010','010','111']};
+ function px(x,y,w,h,col){c.fillStyle=col;c.fillRect(x|0,y|0,w,h)}
+ function letter(ch,x,y,s,col){var g=LET[ch];for(var r=0;r<g.length;r++)for(var q=0;q<g[r].length;q++)if(g[r][q]==='1')px(x+q*s,y+r*s,s,s,col)}
+ function frame(now){
+  var t=(now-t0)/1000;var p=Math.min(1,t/1.7);
+  c.fillStyle='#020608';c.fillRect(0,0,W,H);
+  /* stars */
+  for(var s=0;s<stars.length;s++){var st=stars[s];if(((t*2+st[2]*6)|0)%3!==0)px(st[0],st[1],1,1,'#2b5a66')}
+  /* moon */
+  px(206,14,10,10,'#cfe8d8');px(208,16,2,2,'#9fb8a8');px(212,19,2,2,'#9fb8a8');
+  /* light beam sweeping up */
+  var beamY=H-14-p*(H-40);c.fillStyle='rgba(113,245,230,0.10)';c.fillRect(112,beamY,16,H-14-beamY);
+  /* towers rise */
+  for(var k=0;k<towers.length;k++){var tw=towers[k];var th=(26+((k*37)%44))*Math.min(1,p*1.4-k*0.05);if(th<0)th=0;
+   var x=tw[0],w=tw[1],y=H-14-th;
+   px(x,y,w,th,k%2?'#0a1c24':'#0d2430');px(x,y,w,2,'#39ff14');
+   for(var wn=0;wn<wins.length;wn++){var ww=wins[wn];if(ww[0]*towers.length|0===k&&ww[1]<th/70&&((t*1.5+ww[2]*8)|0)%4!==0)px(x+2+(ww[2]*(w-5)|0),y+4+(ww[1]*60|0),2,2,ww[2]>.5?'#ffd76a':'#71f5e6')}}
+  /* ground */
+  px(0,H-14,W,14,'#04120c');px(0,H-14,W,2,'#39ff14');
+  /* sprout grows center */
+  var g=Math.min(1,Math.max(0,(p-0.35)*1.8));var sx=118,sy=H-14;
+  if(g>0){var sh=(10*g)|0;px(sx+1,sy-sh,2,sh,'#39ff14');
+   if(g>.4){px(sx-4,sy-sh-2,5,3,'#39ff14');px(sx+3,sy-sh-4,5,3,'#2bd40f')}
+   if(g>.75){px(sx-6,sy-sh-6,4,3,'#57ff3a');px(sx+5,sy-sh-8,4,3,'#57ff3a')}}
+  /* CETI letters assemble */
+  var word='CETI';var lx=86;
+  for(var L=0;L<4;L++){var lp=Math.min(1,Math.max(0,p*1.6-L*0.18));if(lp<=0)continue;
+   var ly=34+(1-lp)*26;c.globalAlpha=lp;letter(word[L],lx+L*19,ly,4,L===3?'#39ff14':'#71f5e6');c.globalAlpha=1}
+  if(p>.8){c.fillStyle='#4d7a85';c.font='7px monospace';c.textAlign='center';c.fillText('P L A N T L A B',W/2,66)}
+  /* progress segments */
+  var seg=24,filled=(p*seg)|0;
+  for(var q2=0;q2<seg;q2++)px(48+q2*6,H-8,4,3,q2<filled?'#39ff14':'#12303a');
+  if(!done)requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+ var subs=['REGULA_CORE · WAKING THE GREENHOUSE…','LOADING 3D HABITAT…','SEALING THE CHAIN…','WAKING THE CUSTODIAN…'];
+ var si=0,subEl=document.getElementById('cetiBootSub');
+ var subT=setInterval(function(){si=(si+1)%subs.length;if(subEl)subEl.textContent=subs[si]},900);
+ function ready(){var m=document.querySelector('main');return m&&m.classList.contains('fouc-ready')&&(document.getElementById('worldGPU')||performance.now()-t0>4200)}
+ var iv=setInterval(function(){
+  if(performance.now()-t0>1900&&ready()){
+   clearInterval(iv);clearInterval(subT);done=true;
+   var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}
+  }
+ },120);
+ setTimeout(function(){var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}},8000);
+})();
+</script>

@@ -38,7 +38,11 @@ function nextStep(){
  const inv=S.inventory.map((g,i)=>({g,i})).filter(x=>x.g>=10);
  const listed=window.__mkt?__mkt.listings.length:0;
  if(inv.length&&!listed)return 'NEXT STEP · List 10g of '+S.plants[inv[0].i].name+' in the Marketplace panel — a buyer pays CA$5.';
- if(listed)return 'NEXT STEP · A listing is live. Buyers resolve within a day or so — keep the plants watered meanwhile.';
+ const mk=window.__market?window.__market():null;
+ if(mk&&mk.buyersToday===0&&mk.price>4)return 'NEXT STEP · Demand is quiet today (no buyers expected). A price cut in the Marketplace social section, or a small ad budget, can wake it up.';
+ if(mk&&window.__mkt&&window.__mkt.sales>0&&mk.adWeekly===0&&!mk.manageAds)return 'NEXT STEP · Sales are flowing with no ads. Try a CA$5–10/week ad budget in the Marketplace social section — or switch on Mya manages ad budget and let the custodian reinvest earnings.';
+ if(mk&&mk.reputation<45)return 'NEXT STEP · Reputation is low ('+mk.reputation+'/100) — buyers trust healthy herbs. Keep moisture and light in range and harvest at peak health to rebuild it.';
+ if(listed)return 'NEXT STEP · A listing is live. Buyers arrive based on followers, reputation, ads, price, and weather — keep the plants thriving meanwhile.';
  if(window.__econ&&__econ.paybackDay>0&&!__econ.split)return 'NEXT STEP · Payback reached. Accept Mya’s proposal to store 50% of earnings in Bitcoin.';
  if(window.__econ&&__econ.fund>=25)return 'NEXT STEP · The upgrade fund holds CA$'+Math.floor(__econ.fund)+' — buy an upgrade in the Marketplace panel to grow faster.';
  const next=CH.find(c=>!done[c.id]&&!unlocked(c));
