@@ -424,8 +424,8 @@ wrap.appendChild(bubble);
 const harv=document.createElement('div');harv.id='harvBanner';
 harv.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:40px;background:#101e26f2;border:1px solid #ffd94d;border-radius:9px;padding:9px 12px;color:#fff;font:12px ui-monospace,Consolas,monospace;display:none;z-index:4;text-align:center;max-width:88%';
 wrap.appendChild(harv);
-const repSec=document.createElement('section');repSec.className='panel wide';repSec.id='reportsPanel';
-repSec.innerHTML='<div class="panelhead"><div><div class="eyebrow">05 / Weekly reports</div><h2>Mya\'s greenhouse journal</h2></div><span class="tag" id="repCount">0 reports</span></div><div id="repList" style="padding:14px 16px;line-height:1.6;color:#c5d6d4">First weekly report lands on Day 7. Mya tracks growth, water, weather and harvests, then writes it up for you.</div>';
+const repSec=document.createElement('details');repSec.className='panel accordion wide';repSec.id='reportsPanel';
+repSec.innerHTML='<summary>05 / WEEKLY REPORTS · MYA\'S GREENHOUSE JOURNAL · <span id="repCount">0 reports</span></summary><div id="repList" style="padding:14px 16px;line-height:1.6;color:#c5d6d4">First weekly report lands on Day 7. Mya tracks growth, water, weather and harvests, then writes it up for you.</div>';
 const pow=$id('proof-of-work');if(pow)pow.before(repSec);else document.body.appendChild(repSec);
 function tty(s){try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}}
 const chainCommit=p=>{try{if(window.__chainCommit)window.__chainCommit(p)}catch(e){}};
@@ -498,7 +498,7 @@ async function weeklyReport(){
  if(modelReady&&!busy){try{text=await infer('Write Mya\'s weekly greenhouse report to Jero in 3-4 warm plain sentences using ONLY these computed stats: '+JSON.stringify(stats)+'. Mention what went well, what needs care, and next week\'s focus. No invented numbers.',180)}catch(e){}}
  if(!text)text='Week '+wk+' done, Jero. We used '+(used/1000).toFixed(1)+' L of water and harvested '+harvN+' time(s). '+(best?best.name+' leads at '+Math.round(best.growth*100)+'% growth. ':'')+(worst?worst.name+' needs the most care at '+Math.round(worst.health)+'% health. ':'')+'Weather this week: '+stats.weather+'.'+stats.ops+' Next week I keep soil mid-range and watch the lamp on dark days.';
  const rep={week:wk,stats,text};CUST.reports.push(rep);CUST.week=wk;CUST.weekUsed=S.used;CUST.weekHarv=S.harvests;
- $id('repCount').textContent=CUST.reports.length+' report'+(CUST.reports.length>1?'s':'');
+ $id('repCount').textContent=CUST.reports.length+' report'+(CUST.reports.length>1?'s':'');const rp=$id('reportsPanel');if(rp)rp.open=true;
  $id('repList').innerHTML=CUST.reports.slice().reverse().map(r=>'<div style="border:1px solid #29434b;border-radius:8px;padding:12px;margin-bottom:10px;background:#0b1920"><div style="color:#39ff14;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.1em">WEEK '+r.week+' REPORT</div><p style="margin:8px 0">'+r.text+'</p><div style="font-size:11px;color:#8ba6ae;font-family:ui-monospace,monospace">Water '+(r.stats.water_ml/1000).toFixed(1)+' L · Harvests '+r.stats.harvests+' · Alive '+r.stats.plants_alive+' · Avg health '+r.stats.avg_health+'% · Score '+r.stats.score+'</div></div>').join('');
  log('WEEKLY REPORT','Week '+wk+' · '+(used/1000).toFixed(1)+' L · '+harvN+' harvests · avg health '+avgH+'%');if(window.__playLine)__playLine('report');tty('[MYA] WEEK '+wk+' REPORT · water '+(used/1000).toFixed(1)+'L · harvests '+harvN+' · avg health '+avgH+'% · score '+S.score);tty('[MYA] '+text);
  say('Weekly report is ready, Jero — week '+wk+' is in my journal below the room.',true);
