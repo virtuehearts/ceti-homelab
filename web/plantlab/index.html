@@ -351,6 +351,26 @@ document.addEventListener('visibilitychange',()=>{if(MUSIC.ctx){if(document.hidd
 /* ---------- Custodian toggle + HUD ---------- */
 $id('custToggle').onclick=()=>{CUST.on=!CUST.on;$id('custToggle').textContent=CUST.on?'ON':'OFF';if(CUST.on){$id('auto').checked=false;say('Custodian mode on. I will water, light and warm the greenhouse myself — watch the sliders move.',true)}else{$id('auto').checked=true;say('Custodian off. The plain rule controller waters now; I will just watch.')}};
 let _lastDay=-1;setInterval(()=>{try{let w=WX.at(S.h);let _d=Math.floor(S.h/24);if(_d!==_lastDay){_lastDay=_d;tty('[WX] Day '+(_d+1)+' · '+w.label+' · '+w.outside+'C outside · sun '+w.sunFactor+' · snow '+w.snow)}$id('wxTag').textContent=w.label+' · '+w.outside+'°C outside';$id('dayFill').style.width=((S.h%24)/24*100)+'%';$id('repTag').textContent='Report: Day '+(CUST.week+1)*7}catch(e){}},600);
+
+/* ---------- Layout: habitat first, one-line controls, slim stats ---------- */
+(function(){
+ const main=document.querySelector('main');if(!main)return;
+ const habitat=document.querySelector('.habitat');if(!habitat)return;
+ const clock=$id('clock');const missionSec=clock?clock.closest('section'):null;
+ const hud=document.querySelector('.gamehud');
+ main.prepend(habitat);
+ const eb=habitat.querySelector('.eyebrow');if(eb)eb.textContent='01 / Live habitat';
+ const st=document.createElement('style');
+ st.textContent='.ctrlbar{display:flex;align-items:center;gap:6px;overflow-x:auto;white-space:nowrap;padding:8px 10px;scrollbar-width:none}.ctrlbar::-webkit-scrollbar{display:none}.ctrlbar>*{flex:0 0 auto}.ctrlbar #clock{font:700 14px ui-monospace,Consolas,monospace;color:#71f5e6;margin:0 6px 0 2px}.ctrlbar .ctrllabel{font:10px ui-monospace,monospace;letter-spacing:.14em;color:#8ba6ae}.gamehud.statsline{display:flex;flex-wrap:nowrap;overflow-x:auto;padding:0;scrollbar-width:none}.gamehud.statsline::-webkit-scrollbar{display:none}.gamehud.statsline>div{display:flex;align-items:baseline;gap:6px;padding:5px 12px;white-space:nowrap;border-right:1px solid #253a46;background:#0b1318}.gamehud.statsline small{font-size:9px;letter-spacing:.06em}.gamehud.statsline strong{font-size:12px;margin:0;display:inline}';
+ document.head.appendChild(st);
+ const bar=document.createElement('section');bar.className='panel wide ctrlbar';bar.style.gridColumn='1/-1';
+ const lab=document.createElement('span');lab.className='ctrllabel';lab.textContent='02 / SIM';bar.appendChild(lab);
+ if(clock)bar.appendChild(clock);
+ ['play','step','day','speed','week','reset','sound'].forEach(id=>{let el=$id(id);if(el)bar.appendChild(el)});
+ habitat.after(bar);
+ if(missionSec)missionSec.style.display='none';
+ if(hud){hud.classList.add('statsline');hud.style.gridColumn='1/-1';bar.after(hud)}
+})();
 /* ---------- Init ---------- */
 $id('auto').checked=false;
 say('Custodian mode on, Jero. One day here runs three minutes. I water each herb to its own target, balance the lamp against the Toronto weather outside the window, and I will prompt you when a harvest is ready. Load my Qwen model and I will make the calls myself; until then my rule policy keeps everyone safe.');
