@@ -186,6 +186,9 @@ function listHerb(i){
  chainCommit({kind:'marketplace_list',herb:profiles[i].id,grams:UNIT_G,price_cad:UNIT_PRICE,...stamp()});
  playLine('listing');mktRender();render();
 }
+/* resolve sales in sim time (every tick hour), not only on the 1s real-time ops interval,
+   so fast-forward speeds cannot strand listings */
+try{const _tick0=tick;tick=function(n){_tick0(n);try{mktTick()}catch(e){}}}catch(e){}
 function mktTick(){
  let changed=false;
  const today=1+Math.floor(S.h/24);
@@ -193,7 +196,7 @@ function mktTick(){
  for(const l of[...MKT.listings]){
   if(S.h>=l.sellAt){
    /* realistic demand: about one buyer a day, sometimes a second */
-   if(MKT.resCount>=1&&!(MKT.resCount===1&&Math.random()<.3)){l.sellAt=S.h+6;continue}
+   if(MKT.resCount>=1&&!(MKT.resCount===1&&Math.random()<.1)){l.sellAt=S.h+6;continue}
    MKT.resCount++;
    MKT.listings.splice(MKT.listings.indexOf(l),1);changed=true;
    if(Math.random()<0.85){

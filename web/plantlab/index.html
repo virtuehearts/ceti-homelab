@@ -32,7 +32,7 @@ function blocked(){return !S.hardware.power?'USB power disconnected':!S.hardware
 function water(i,source='MANUAL',quiet=false,override=false){let p=S.plants[i];if(!p)return false;let why=blocked();let [lo,hi]=bounds(p);if(!why&&!S.hardware.split&&!S.hardware.valves[i])why='Valve closed';if(!why&&p.dead)why='Plant nonviable';if(!why&&!override&&S.h-p.last<4)why='4h cooldown';if(!why&&!override&&p.moist>=hi)why='Moisture at upper threshold';let ml=Math.min(override?180:65,override?180:Math.max(0,(hi-p.moist)*p.capacity/100),S.tank-150);if(!why&&ml<3)why='Dose below minimum';if(why){if(!quiet)log('DENIED',p.name+' · '+why);return false}S.tank-=ml;S.used+=ml;let zones=S.hardware.split?profiles.map((_,j)=>j):[i];for(let z of zones){let plant=S.plants[z];plant.moist=clamp(plant.moist+ml/zones.length/plant.capacity*100,0,100);plant.last=S.h;plant.doses++;pulses=pulses.filter(q=>q.i!==z);pulses.push({i:z,start:performance.now()});}log('WATER',`${source} → ${S.hardware.split?'PASSIVE SPLITTER':p.name} · ${Math.round(ml)} mL · soil ${fmt(p.moist)}%`);return true}
 function sample(){history.push({h:S.h,m:S.plants.map(p=>p.moist)});while(history.length>1&&history[0].h<S.h-720)history.shift()}
 function tick(){S.h++;let e=env();if($('auto').checked&&$('refillAuto').checked&&!$('eStop').checked&&S.tank<350){S.tank=5000;log('REFILL','Simulated operator replenished reservoir')}
-for(let p of S.plants){if(p.dead)continue;let [lo,hi]=bounds(p);let plux=window.__plantLux?window.__plantLux(S.plants.indexOf(p)):e.lux;let evap=p.dry*(.45+.8*plux/15000)*(.6+.8*(100-e.rh)/60)*clamp((e.temp-5)/17,.3,2)*(.45+.55*p.growth)/24;p.moist=clamp(p.moist-evap,0,100);let moisture=clamp(1-Math.max(0,lo-p.moist)/Math.max(10,lo*.6)-Math.max(0,p.moist-hi-5)/30,0,1),warm=clamp(1-Math.abs(e.temp-22)/15,0,1),light=clamp(plux/7000,0,1);let soggy=p.moist>hi+13; p.rot=clamp(p.rot+(soggy?(p.moist-hi-13)/32: -.13)/24,0,1);p.stress=p.dead?"DEAD":p.rot>.23?"ROOT ROT":soggy?"WATERLOGGED":p.moist<lo*.65?"DROUGHT":e.temp<12?"COLD":e.temp>32?"HEAT":p.growth>.12&&plux<500&&S.h%24>=8&&S.h%24<16?"LOW LIGHT":"OPTIMAL";let stress=(1-moisture)*2.4+p.rot*3.2+(1-warm)*.45+(p.growth>.12&&plux<500&&S.h%24>=8&&S.h%24<16?.65:0);p.health=clamp(p.health+(stress<.25?.20:-stress*.38),0,100);let growthFactor=moisture*warm*(p.health/100)*(p.growth<.12?1.4:light*2.6);p.growth=clamp(p.growth+growthFactor/(24*p.mature),0,1);if(p.health<=0){p.dead=true;p.stress='DEAD';S.score=Math.max(0,S.score-30);effect(p.id,'PLANT LOST','#ff3b5c');log('LIFE SUPPORT',p.name+' became nonviable')}}
+for(let p of S.plants){if(p.dead)continue;let [lo,hi]=bounds(p);let plux=window.__plantLux?window.__plantLux(S.plants.indexOf(p)):e.lux;let evap=p.dry*(.45+.8*plux/15000)*(.6+.8*(100-e.rh)/60)*clamp((e.temp-5)/17,.3,2)*(.45+.55*p.growth)/24;p.moist=clamp(p.moist-evap,0,100);let moisture=clamp(1-Math.max(0,lo-p.moist)/Math.max(10,lo*.6)-Math.max(0,p.moist-hi-5)/30,0,1),warm=clamp(1-Math.abs(e.temp-22)/15,0,1),light=clamp(plux/7000,0,1);let soggy=p.moist>hi+13; p.rot=clamp(p.rot+(soggy?(p.moist-hi-13)/32: -.13)/24,0,1);p.stress=p.dead?"DEAD":p.rot>.23?"ROOT ROT":soggy?"WATERLOGGED":p.moist<lo*.65?"DROUGHT":e.temp<12?"COLD":e.temp>32?"HEAT":p.growth>.12&&plux<500&&S.h%24>=8&&S.h%24<16?"LOW LIGHT":"OPTIMAL";let stress=(1-moisture)*2.4+p.rot*3.2+(1-warm)*.45+(p.growth>.12&&plux<500&&S.h%24>=8&&S.h%24<16?.65:0);p.health=clamp(p.health+(stress<.25?.20:-stress*.38),0,100);let growthFactor=moisture*warm*(p.health/100)*(p.growth<.12?1.4:light*3.0);p.growth=clamp(p.growth+growthFactor/(24*p.mature),0,1);if(p.health<=0){p.dead=true;p.stress='DEAD';S.score=Math.max(0,S.score-30);effect(p.id,'PLANT LOST','#ff3b5c');log('LIFE SUPPORT',p.name+' became nonviable')}}
 if($('auto').checked&&!blocked())for(let i=0;i<profiles.length;i++){let p=S.plants[i];if(p.moist<bounds(p)[0])water(i,'RULE',true)}if(S.h%3===0)sample();if(S.h%24===8&&S.h%168===8)log('HEARTBEAT',S.plants.map(p=>p.name+' '+Math.round(p.health)+'% health').join(' / '));}
 function stage(p){if(p.dead)return 'Nonviable';if(p.growth<.035)return 'Seed';if(p.growth<.12)return 'Germination / roots';if(p.growth<.30)return 'Seedling';if(p.growth<.65)return 'Vegetative';if(p.growth<.95)return 'Filling out';return 'Mature / full growth'}
 $('plants').innerHTML=profiles.map((p,i)=>`<article class="plant"><div class="eyebrow">ZONE 0${i+1} · ${p.gpio}</div><h3>${p.name}</h3><div class="stage" id="stage${i}"></div><div class="row"><span>Soil</span><b id="soil${i}"></b></div><div class="bar"><i id="soilbar${i}"></i></div><div class="row"><span>Growth</span><b id="growth${i}"></b></div><div class="bar"><i id="growthbar${i}" style="background:#a7e77b"></i></div><div class="row"><span>Health</span><b id="health${i}"></b></div><div class="row"><span>Target</span><b id="target${i}"></b></div><div class="row"><span>Root rot</span><b id="rot${i}"></b></div><button id="harvest${i}" class="harvest">Harvest / inspect</button><button id="water${i}">Water zone</button><button id="flood${i}" class="danger">Direct pump +180 mL</button><button id="replant${i}">Replant</button></article>`).join('');
@@ -301,11 +301,13 @@ let ID=null,CHAIN=[],lastVerify=null;
 const $id=id=>document.getElementById(id);
 const tty=s=>{try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}};
 const stamp=()=>({sim_day:1+Math.floor((window.S?S.h:0)/24),sim_hour:window.S?S.h:0});
+let saveTimer=null;
 function saveAll(){try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify(CHAIN))}catch(e){}}
+function saveSoon(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveAll()},1500)}
 function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:GENESIS_PREV}
 function commit(payload){
  if(!ID)return null;
- const b=makeBlock(ID,payload,tipHash());CHAIN.push(b);saveAll();
+ const b=makeBlock(ID,payload,tipHash());CHAIN.push(b);saveSoon();
  tty('[CHAIN] #'+(CHAIN.length-1)+' '+payload.kind+' · '+b.block_hash.slice(0,12)+'…');
  renderChain();return b;
 }
@@ -982,6 +984,9 @@ function listHerb(i){
  chainCommit({kind:'marketplace_list',herb:profiles[i].id,grams:UNIT_G,price_cad:UNIT_PRICE,...stamp()});
  playLine('listing');mktRender();render();
 }
+/* resolve sales in sim time (every tick hour), not only on the 1s real-time ops interval,
+   so fast-forward speeds cannot strand listings */
+try{const _tick0=tick;tick=function(n){_tick0(n);try{mktTick()}catch(e){}}}catch(e){}
 function mktTick(){
  let changed=false;
  const today=1+Math.floor(S.h/24);
@@ -989,7 +994,7 @@ function mktTick(){
  for(const l of[...MKT.listings]){
   if(S.h>=l.sellAt){
    /* realistic demand: about one buyer a day, sometimes a second */
-   if(MKT.resCount>=1&&!(MKT.resCount===1&&Math.random()<.3)){l.sellAt=S.h+6;continue}
+   if(MKT.resCount>=1&&!(MKT.resCount===1&&Math.random()<.1)){l.sellAt=S.h+6;continue}
    MKT.resCount++;
    MKT.listings.splice(MKT.listings.indexOf(l),1);changed=true;
    if(Math.random()<0.85){
@@ -1225,9 +1230,13 @@ const PRESETS={
  strings:{name:'String Ensemble',sample:'strings',attack:1.1,decay:.6,sustain:.75,release:2.2,cutoff:2400,q:.8,lfoRate:.35,lfoDepth:180,rev:.45,dly:.15},
  choir:{name:'Choir Aah',sample:'choir',attack:.7,decay:.5,sustain:.8,release:1.8,cutoff:1800,q:1,lfoRate:.25,lfoDepth:120,rev:.55,dly:.2},
  pad:{name:'Warm Pad',sample:'saw',attack:1.8,decay:.8,sustain:.7,release:2.6,cutoff:1100,q:1.2,lfoRate:.12,lfoDepth:260,rev:.5,dly:.25},
- bass:{name:'Sub Bass',sample:'bass',attack:.01,decay:.3,sustain:.85,release:.5,cutoff:700,q:.6,lfoRate:0,lfoDepth:0,rev:.08,dly:0}
+ bass:{name:'Sub Bass',sample:'bass',attack:.01,decay:.3,sustain:.85,release:.5,cutoff:700,q:.6,lfoRate:0,lfoDepth:0,rev:.08,dly:0},
+ harp:{name:'Harp',sample:'harp',attack:.002,decay:1.6,sustain:.08,release:.8,cutoff:5200,q:.5,lfoRate:0,lfoDepth:0,rev:.5,dly:.45},
+ pluck:{name:'Pluck',sample:'pluck',attack:.002,decay:1.1,sustain:.05,release:.4,cutoff:4200,q:.6,lfoRate:0,lfoDepth:0,rev:.35,dly:.4},
+ organ:{name:'Organ',sample:'organ',attack:.35,decay:.4,sustain:.85,release:1.6,cutoff:2600,q:.7,lfoRate:.18,lfoDepth:60,rev:.55,dly:.15},
+ brass:{name:'Brass',sample:'brass',attack:.08,decay:.5,sustain:.7,release:1.2,cutoff:2000,q:.8,lfoRate:.25,lfoDepth:80,rev:.4,dly:.15}
 };
-const PAD_PRESET={strings:'strings',choir:'choir',pad:'pad',ep:'pad',piano:'pad',bell:'pad'};
+const PAD_PRESET={strings:'strings',choir:'choir',pad:'pad',ep:'pad',piano:'pad',bell:'pad',organ:'organ',harp:'pad',pluck:'pad',brass:'pad',bass:'pad'};
 
 /* ---------- EMU8000 voice pool ---------- */
 function initVoices(ctx){
@@ -1256,7 +1265,7 @@ function pickSample(base,midi){
 function emuNoteOn(midi,presetKey,vel,holdSec){
  const M=window.__MUSIC;if(!M||!M.ctx||!RACK.ready)return;
  const ctx=M.ctx,t=ctx.currentTime+.02;
- const p=PRESETS[presetKey];const smp=pickSample(p.sample,midi);if(!smp)return;
+ const p=PRESETS[presetKey]||PRESETS.piano;const smp=pickSample(p.sample,midi);if(!smp)return;
  const v=allocVoice();
  const src=ctx.createBufferSource();src.buffer=smp.buf;src.loop=!!smp.loop;
  if(smp.loop){src.loopStart=smp.loopStart;src.loopEnd=smp.loopEnd}
@@ -1500,19 +1509,19 @@ const CH=[
    {label:'Resilient garden',fn:()=>{S.plants.forEach(p=>{if(!p.dead)p.health=Math.min(100,p.health+10)});if(window.__chainCommit)__chainCommit({kind:'story_choice',chapter:'boot',choice:'resilient'});return 'Resilient it is: deeper roots, steadier health. We grow to survive the winter first.'}},
    {label:'High-output garden',fn:()=>{S.plants.forEach(p=>{if(!p.dead)p.growth=Math.min(1,p.growth+.04)});if(window.__lampOptimize)__lampOptimize(9000);if(window.__chainCommit)__chainCommit({kind:'story_choice',chapter:'boot',choice:'high_output'});return 'High-output: lamps up, growth pushed. We trade a little power for speed.'}}
  ]},
- {id:'harvest',n:'02',title:'First harvest',text:'Something green reached for the light and made it. The first cut is a promise: this room can feed its own future.',unlock:()=>S.harvests>0,choices:[
+ {id:'harvest',n:'02',title:'First harvest',hint:'Harvest any ready herb — ready plants wear a gold ring in the 3D view, and Mya will prompt you with a green button.',text:'Something green reached for the light and made it. The first cut is a promise: this room can feed its own future.',unlock:()=>S.harvests>0,choices:[
    {label:'List it on the market',fn:()=>{const m=$id('mktPanel');if(m){m.open=true;m.scrollIntoView({behavior:'smooth'})}return 'The marketplace panel is open. Ten grams at a time, we buy our way out of the red.'}},
    {label:'Keep growing',fn:()=>{S.plants.forEach(p=>{if(!p.dead)p.growth=Math.min(1,p.growth+.02)});return 'Patience. Bigger plants, bigger cuts.'}}
  ]},
- {id:'blackout',n:'03',title:'Blackout',text:'The grid stumbles on the coldest night of the year. The lamps flicker. We decide what the dark costs us.',unlock:()=>S.h>=240,choices:[
+ {id:'blackout',n:'03',title:'Blackout',hint:'Survive to Day 10. Keep the reservoir filled and the lamps on AUTO.',text:'The grid stumbles on the coldest night of the year. The lamps flicker. We decide what the dark costs us.',unlock:()=>S.h>=240,choices:[
    {label:'Ride it out',fn:()=>{S.plants.forEach(p=>{if(!p.dead)p.health=Math.max(5,p.health-5)});if(window.__chainCommit)__chainCommit({kind:'story_choice',chapter:'blackout',choice:'ride_out'});return 'We rode the dark. A little stress, no losses. The chain remembers we held.'}},
    {label:'Backup power',fn:()=>{if(window.__pow)__pow.wh+=120;if(window.__chainCommit)__chainCommit({kind:'story_choice',chapter:'blackout',choice:'backup_power'});return 'Backup power spent: about CA$0.02 of stored light. The herbs never noticed.'}}
  ]},
- {id:'market',n:'04',title:'Neighborhood market',text:'A neighbour paid five dollars for ten grams of window-grown herbs. Sovereignty, it turns out, tastes like basil.',unlock:()=>window.__mkt&&__mkt.sales>0,choices:[
+ {id:'market',n:'04',title:'Neighborhood market',hint:'Sell 10g of herbs: harvest until you hold 10g of one herb, then list it in the Marketplace panel (or tap the café counter).',text:'A neighbour paid five dollars for ten grams of window-grown herbs. Sovereignty, it turns out, tastes like basil.',unlock:()=>window.__mkt&&__mkt.sales>0,choices:[
    {label:'Check the books',fn:()=>{const m=$id('mktPanel');if(m){m.open=true;m.scrollIntoView({behavior:'smooth'})}return 'Every sale is on the chain. Count it yourself — that is the point.'}},
    {label:'Grow more',fn:()=>{S.plants.forEach(p=>{if(!p.dead)p.growth=Math.min(1,p.growth+.03)});return 'Demand noted. The racks lean in.'}}
  ]},
- {id:'sovereign',n:'05',title:'Sovereign node',text:'The build is paid for. The treasury holds sats. The greenhouse now buys its own future — no landlord, no meter, no permission.',unlock:()=>window.__econ&&__econ.paybackDay>0,choices:[
+ {id:'sovereign',n:'05',title:'Sovereign node',hint:'Reach payback: sell about CA$185 of herbs. Buy upgrades from the upgrade fund to grow faster.',text:'The build is paid for. The treasury holds sats. The greenhouse now buys its own future — no landlord, no meter, no permission.',unlock:()=>window.__econ&&__econ.paybackDay>0,choices:[
    {label:'Open the treasury',fn:()=>{const m=$id('mktPanel');if(m){m.open=true;m.scrollIntoView({behavior:'smooth'})}return 'Fifty percent to Bitcoin, fifty percent to upgrades. The node expands itself.'}},
    {label:'Read the manifesto',fn:()=>{window.open('https://github.com/virtuehearts/ceti-homelab/blob/main/MANIFESTO.md','_blank');return 'Plant something. Sign everything. Own your compute.'}}
  ]}
@@ -1520,19 +1529,43 @@ const CH=[
 let done={};try{done=JSON.parse(localStorage.getItem('ceti-plantlab-story')||'{}')}catch(e){}
 let cur=0;
 function unlocked(c){return !c.unlock||c.unlock()}
+function nextStep(){
+ if(!localStorage.getItem('ceti-plantlab-sysop'))return 'NEXT STEP · Set your sysop name first — tap Mya’s green “Set sysop name” button and type any word of 2 to 8 letters.';
+ const ready=S.plants.map((p,i)=>({p,i})).filter(x=>!x.p.dead&&x.p.growth>=.73&&x.p.health>=40);
+ if(S.tank<800)return 'NEXT STEP · Refill the reservoir — Mya has a green refill button ready.';
+ if(ready.length)return 'NEXT STEP · Harvest '+ready[0].p.name+' — it is ready (gold ring in the 3D view, or use Mya’s green button).';
+ const inv=S.inventory.map((g,i)=>({g,i})).filter(x=>x.g>=10);
+ const listed=window.__mkt?__mkt.listings.length:0;
+ if(inv.length&&!listed)return 'NEXT STEP · List 10g of '+S.plants[inv[0].i].name+' in the Marketplace panel — a buyer pays CA$5.';
+ if(listed)return 'NEXT STEP · A listing is live. Buyers resolve within a day or so — keep the plants watered meanwhile.';
+ if(window.__econ&&__econ.paybackDay>0&&!__econ.split)return 'NEXT STEP · Payback reached. Accept Mya’s proposal to store 50% of earnings in Bitcoin.';
+ if(window.__econ&&__econ.fund>=25)return 'NEXT STEP · The upgrade fund holds CA$'+Math.floor(__econ.fund)+' — buy an upgrade in the Marketplace panel to grow faster.';
+ const next=CH.find(c=>!done[c.id]&&!unlocked(c));
+ if(next)return 'NEXT STEP · '+next.hint;
+ const open=CH.find(c=>!done[c.id]&&unlocked(c));
+ if(open)return 'NEXT STEP · Chapter '+open.n+' “'+open.title+'” is open — pick a choice above.';
+ return 'NEXT STEP · All chapters complete. Free play: grow, sell, upgrade, expand the treasury.';
+}
+let announced={};
+function checkUnlocks(){
+ CH.forEach((c,i)=>{if(unlocked(c)&&!announced[c.id]){announced[c.id]=true;
+  if(i>0&&!done[c.id]){cur=i;if(window.__say)__say('Chapter '+c.n+' unlocked: '+c.title+'. '+c.text);
+   if(window.__chainCommit)__chainCommit({kind:'story_unlock',chapter:c.id});}}});
+}
 function renderStory(){
  const el=$id('storyBody');if(!el)return;
  const tabs=$id('storyTabs');tabs.innerHTML='';
  CH.forEach((c,i)=>{
   const b=document.createElement('button');b.style.cssText='font-size:11px;padding:5px 9px';
   b.textContent=c.n+' '+c.title+(done[c.id]?' ✓':'');
-  if(!unlocked(c)){b.disabled=true;b.textContent=c.n+' '+c.title+' 🔒'}
+  if(!unlocked(c)){b.disabled=true;b.textContent=c.n+' '+c.title+' 🔒';b.title=c.hint||''}
   if(i===cur){b.style.background='#8ce7cf';b.style.color='#09251e';b.style.fontWeight='700'}
   b.onclick=()=>{cur=i;renderStory()};
   tabs.appendChild(b);
  });
  const c=CH[cur];
  el.innerHTML='<div style="font:11px ui-monospace,monospace;letter-spacing:.12em;color:#71f5e6">MYA · CUSTODIAN / STORY DIALOGUE</div>'
+  +'<div id="storyNext" style="margin:8px 0;padding:8px 10px;border:1px solid #2f6b3a;border-radius:6px;background:#0d2013;color:#a7e77b;font-size:13px;line-height:1.45">'+nextStep()+'</div>'
   +'<p style="margin:8px 0 10px;line-height:1.55">'+c.text+'</p><div id="storyChoices" style="display:flex;gap:8px;flex-wrap:wrap"></div>'
   +'<div id="storyResult" style="margin-top:8px;color:#a7e77b;font-size:13px"></div>';
  const ch=$id('storyChoices');
@@ -1568,7 +1601,7 @@ function buildStory(){
  };
  $id('storyFree').onclick=()=>{sec.style.display='none';if(window.__say)__say('Free play. The story waits whenever you want it back — refresh to reopen the Winter Protocol.')};
  renderStory();
- setInterval(()=>{try{renderStory()}catch(e){}},8000);
+ setInterval(()=>{try{checkUnlocks();renderStory()}catch(e){}},4000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',buildStory);else buildStory();
 window.__story={chapters:CH,done:()=>done};

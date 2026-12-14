@@ -157,11 +157,13 @@ let ID=null,CHAIN=[],lastVerify=null;
 const $id=id=>document.getElementById(id);
 const tty=s=>{try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}};
 const stamp=()=>({sim_day:1+Math.floor((window.S?S.h:0)/24),sim_hour:window.S?S.h:0});
+let saveTimer=null;
 function saveAll(){try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify(CHAIN))}catch(e){}}
+function saveSoon(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveAll()},1500)}
 function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:GENESIS_PREV}
 function commit(payload){
  if(!ID)return null;
- const b=makeBlock(ID,payload,tipHash());CHAIN.push(b);saveAll();
+ const b=makeBlock(ID,payload,tipHash());CHAIN.push(b);saveSoon();
  tty('[CHAIN] #'+(CHAIN.length-1)+' '+payload.kind+' · '+b.block_hash.slice(0,12)+'…');
  renderChain();return b;
 }
