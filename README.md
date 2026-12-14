@@ -1,108 +1,212 @@
 # ceti-homelab
 
 **Mission CETI: Keeping Jero's Plants Alive** — a cheap, local-first,
-AI-decided plant watering system built from Temu parts, plus the
-Herb Life 3D simulation that designs its 9-zone upgrade.
+AI-decided plant watering system built from Temu parts, and the living
+greenhouse simulation that designs, tests, and narrates its 9-zone
+upgrade.
 
-Live simulation: https://ceti.darknet.ca/plantlab/
+- Live simulation: https://ceti.darknet.ca/plantlab/
+- Part of the CETI project: https://ceti.darknet.ca/ · https://darknet.ca/
 
-## What it is
+![Live habitat with Mya's custodian dialogue](docs/screenshots/01-live-habitat.png)
 
-An ESP32-C3 node reads soil moisture, temperature, humidity, and light,
-and reports to CETI (a local Python controller — the math is always
-Python, never an LLM). CETI decides whether to water and returns a
-bounded dose command. The node pumps from a water-jug reservoir in
-small pulses, then CETI verifies the soil actually got wetter. If it
-didn't, CETI alerts instead of dosing more.
+## Run it locally (Python, 30 seconds)
 
-No cloud app, no Tuya, no account. Everything runs on your own iron.
+```bash
+git clone https://github.com/virtuehearts/ceti-homelab.git
+cd ceti-homelab
+python3 run_local.py
+```
 
-## Two builds
+That serves the whole simulation on `http://127.0.0.1:8765` and opens
+it in your browser. Python 3.8+, standard library only — nothing to
+install. Options: `--port 9000`, `--no-browser`.
+
+Everything runs on your machine:
+
+- the greenhouse simulation (3 racks × 3 herbs, Toronto winter weather)
+- **Mya, the custodian** — a Qwen3.5-0.8B model running in your
+  browser (WebGPU, with an automatic WASM CPU fallback), deciding
+  watering, lamps, and climate from live sensor state; a deterministic
+  rule custodian covers devices where the model can't load
+- **the Mya-03 voice** — 25 pre-rendered voice clips
+  (`web/plantlab/audio/`): greetings, refill and harvest prompts,
+  weekly reports, marketplace sales
+- **the sound engine** — a built-in analog synthesizer with six
+  rotating moods and an EMU8000 (AWE32) sample-synthesis emulation
+  with a 5.38 MB CETI-GM bank in 8 MB of simulated RAM
+- **a real CETI node identity** — secp256k1 keys, `identity.dat`
+  save/load compatible with ceti-node, and a signed regula_core
+  action chain you can export and verify
+
+The only network use is the optional one-time Qwen model download
+(~0.5 GB from Hugging Face, cached by the browser afterwards). No
+account, no cloud app, no telemetry.
+
+## What you're looking at
+
+The simulation is a working model of the real build in this repo: an
+ESP32-C3 node reads soil moisture, temperature, humidity, and light;
+CETI (a local Python controller — the math is always Python, never an
+LLM) decides whether to water and returns a bounded dose command; the
+node pumps from a water-jug reservoir in small pulses; CETI verifies
+the soil actually got wetter, and alerts instead of dosing more when
+it didn't. No Tuya, no vendor cloud. Everything runs on your own iron.
+
+In the sim, Mya runs the greenhouse as custodian: she adjusts watering
+to weather, temperature, and sunlight, optimizes the six 20 W grow
+lamps for power, prompts you (the sysop) with green action buttons
+when the jug needs refilling or herbs are ready to harvest, sells
+10 g herb units in a simulated marketplace to recoup the build cost,
+and files a weekly report every Day 7. One sim day is three minutes.
+
+### Screenshots
+
+| | |
+|---|---|
+| ![Live habitat](docs/screenshots/01-live-habitat.png) | ![Virtual CETI laptop](docs/screenshots/02-virtual-laptop-console.png) |
+| Live habitat — Mya pops up over the 3D garden with updates and action prompts | The virtual CETI laptop — terminal, Mya/Qwen runtime, telemetry |
+| ![Sound engine rack](docs/screenshots/03-sound-engine-rack.png) | ![regula_core identity](docs/screenshots/04-regula-core-identity.png) |
+| Sound engine VST rack — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
+
+## The simulation in detail
+
+**Greenhouse.** 9 herbs (basil, oregano, parsley, mint, thyme,
+cilantro, chives, sage, rosemary) on 3 racks by a Toronto winter
+window. A seeded weather engine rolls snow, overcast, clear, and
+storm days; window light, temperature, and humidity drive evaporation
+and growth. Plants show ready-rings when harvestable and wilt when
+neglected. XP, operator rank, and a harvest score make it a game.
+
+**Custodian.** Every two sim hours Mya decides: water which zones,
+lamp levels per tier, climate targets. With the model loaded she
+answers in structured JSON that the sim validates and clamps — the
+model proposes, deterministic code disposes. Without it, a rule
+custodian runs the same policy. Chat with her in the laptop's MYA /
+QWEN tab, or type commands in the terminal (`help`, `status`,
+`water basil`, `refill`, `/sysopname: WORD`).
+
+**Sysop flow.** On first run Mya greets you by voice and asks what
+name to call you (2–8 letters). Tapping her message opens the virtual
+laptop terminal with `/sysopname: ` pre-loaded; your name goes on the
+shell prompt, the chat label, and every spoken line.
+
+**Voice.** Mya-03 (a cloned voice rendered with PocketTTS) speaks
+the moments that matter: first-run greeting, "the reservoir is low",
+per-herb harvest calls, sales, weekly reports. Toggle in the
+custodian bar.
+
+**Sound engine.** Open the SOUND ENGINE / VST RACK panel and watch
+the music being made:
+
+- *Unit 1 — Analog synth.* Six moods (Deep Drift, Spiral, Pulse,
+  Cathedral, Night Garden, Signal) rotate so the music stays in one
+  style but never loops: detuned saw/square pads through ladder-style
+  filters, spiral piano/string phrases through a ping-pong echo, an
+  electronic pulse motif, ship-ambience swells. Mood buttons pin a
+  mood; AUTO drifts.
+- *Unit 2 — EMU8000.* An AWE32-style emulation modelled on the
+  awebridge project: 32 voices with quietest-first stealing,
+  per-voice resonant lowpass, envelopes, LFOs, reverb/chorus/echo
+  sends, and a live ACTIVE VOICES readout with per-voice envelope
+  levels. The CETI-GM bank (5.38 MB of generated PCM: 3-root grand
+  piano, strings, choirs, bell, pluck, brass, organ, harp, EP, bass)
+  sits in 8 MB of simulated RAM.
+- *Unit 3 — FX.* Rotary knobs for reverb, chorus, echo feedback,
+  echo BPM (tempo-synced dotted-eighth), and master — starting from
+  the awebridge defaults (reverb 35%, chorus 28%), persisted between
+  visits.
+
+**Identity and chain.** The sim generates a real CETI node identity
+in your browser: secp256k1 keypair, `jn1…` node id, CETI fingerprint,
+and a display-only Bitcoin P2PKH address derived from the same key.
+Save/Load uses ceti-node's exact `identity.dat` JSON. Every sim
+action and every Mya log line is committed as a signed regula_core
+block (SHA256d canonical header, prev-hash chain, CHAMBER_ZERO
+genesis) — export the chain and verify it with ceti-node's own rules;
+tamper with one block and verification fails at that block. The secret
+key never leaves your browser; `identity.dat` is its only backup, so
+treat it like a key.
+
+**Marketplace.** Harvested herbs list as 10 g units at CA$5. Buyers
+arrive over sim hours (about 1 in 7 no-shows). The panel tracks
+recoup against the CA$177.37 real build cost — 36 sales to break
+even. Every listing, sale, and no-show is a chain block.
+
+## The real hardware build
+
+Two builds, both Temu-only, both designed to be built cheaply and
+run without any vendor cloud:
 
 - **v1 — one pump, up to 4 pots** (`docs/BUILD_PLAN.md`): ESP32-C3,
   capacitive soil sensors, AHT20, BH1750, float switch, 5V pump +
-  MOSFET, drip emitters. Parts subtotal about CA$42 on Temu.
-- **9-zone herb lab** (`docs/SIM_TO_REAL_9ZONE.md`): 3 tiers × 3 herbs,
-  9 sensors on a CD74HC4067 16:1 multiplexer, 9 normally-closed 12V
-  valves on an MCP23017 expander, one shared 12V pump, grow-light
-  strips. Estimated CA$140–210. This is the real-hardware version of
-  the Herb Life 3D simulation in `web/plantlab/`.
+  MOSFET, drip emitters. Priced subtotal about CA$42.
+- **9-zone herb lab** (`docs/SIM_TO_REAL_9ZONE.md`): 3 tiers × 3
+  herbs, 9 capacitive sensors on a CD74HC4067 16:1 multiplexer, one
+  mini 12V pump per zone (no valves — verified Temu pricing killed
+  the valve design), a PCF8575 I2C expander driving low-trigger
+  MOSFETs, 12V 5A supply with an LM2596 buck for the ESP32, and
+  board-controlled 20 W grow lamps. Verified total: **CA$159.94**
+  (≈ CA$177.37 with the v1 core and enclosure).
 
-## Layout
+Safety is enforced in firmware, not trusted to the model: hard pump
+run caps, a rolling 24-hour dose cap, float-switch cutoff,
+sensor-fault no-watering, and pumps that stay off from power-on
+(PCF8575 outputs boot high; low-trigger MOSFETs read that as OFF).
+The controller pins its dose-day boundary to America/Toronto and
+carries per-plant-type presets (herb, fern, succulent,
+tropical_leafy).
 
-- `ceti_controller/` — CETI-side controller (stdlib Python) + tests.
-  Run the herb lab with `python3 plant_controller.py --zones`.
-- `firmware/` — ESP32 MicroPython node firmware: `main.py` (v1),
-  `main_9zone.py` (9-zone).
-- `docs/` — build plans, parts lists, wiring, power budget.
-- `web/plantlab/` — the Herb Life 3D V4 simulation (single HTML file, live at ceti.darknet.ca/plantlab).
+### Repository layout
 
-## Safety design
+```
+run_local.py                  local launcher (stdlib only)
+web/plantlab/index.html       the simulation (single file)
+web/plantlab/chain.js         regula_core identity + chain (source)
+web/plantlab/ops.js           custodian ops: voice, lamps, marketplace
+web/plantlab/music_engine.js  six-mood analog synth (source)
+web/plantlab/rack.js          VST rack + EMU8000 emulation (source)
+web/plantlab/audio/*.mp3      Mya-03 voice clips (25)
+ceti_controller/              CETI Python controller + tests (18/18)
+firmware/                     ESP32 MicroPython (v1 + 9-zone)
+docs/BUILD_PLAN.md            v1 build plan
+docs/SIM_TO_REAL_9ZONE.md     9-zone design + verified Temu prices
+docs/screenshots/             screenshots used above
+```
 
-The watering caps live in the node firmware, independent of CETI:
-max 30 s pump per dose, max 4 doses per zone per rolling 24 hours,
-float-switch cutoff when the jug is empty, sensor fault = no watering,
-valves normally closed and forced closed on any error. If CETI or the
-WiFi goes down, the plants get thirsty — never flooded.
+Run the controller tests:
 
-## Status
+```bash
+python3 -m pytest ceti_controller/   # or: python3 -m unittest discover ceti_controller
+```
 
-Controller and firmware are written and tested (18/18 controller
-tests, live endpoint smoke test). Hardware build pending parts.
-December rule for Toronto indoor plants: they die of overwatering,
-not thirst — presets stay conservative until the logs say otherwise.
+## Where this is going
 
-Part of the CETI project: https://ceti.darknet.ca/
+The simulation is the proving ground; the hardware is the point.
+The roadmap:
 
-## Identity & chain (regula_core)
+1. **Build the 9-zone lab for real** — parts verified, firmware
+   written, bench-test order documented (mux → expander boot-state →
+   pump calibration → per-pot ADC calibration → live rack).
+2. **Close the loop** — the same custodian policy that runs the sim
+   drives the real pumps and lamps through the CETI controller, with
+   every dose and decision on the regula_core chain.
+3. **Sell real herbs** — the marketplace sim becomes a real listing
+   loop: harvest, list, sell, log the sale on-chain.
+4. **The agent earns its keep.** The long-term goal: CETI earns
+   Bitcoin profit from real herb sales and reinvests it in expanding
+   its own hardware — more zones, better sensors, more compute —
+   growing from a window herb lab into a self-funding local agent
+   that pays for its own iron. The sim's display-only Bitcoin
+   address and recoup tracker are the rehearsal for that economy;
+   the real treasury will use fresh keys under the sysop's control.
 
-The simulation carries a real CETI node identity, per the ceti-node spec:
-a secp256k1 keypair generated in the browser, `node_id = jn1 + RIPEMD160(pubkey)`,
-fingerprint `CETI-XXXX-XXXX-XXXX`. **Save identity.dat** downloads the exact
-`identity.dat` JSON format CETI nodes use (scheme / secret / public / node_id /
-prefix / fingerprint / created) — it loads back into the sim and into CETI's
-own `NodeIdentity.from_identity_dict`. The secret never leaves the browser.
+## Proof of work
 
-Every sim action and every Mya custodian log line is committed as a
-regula_core block: `block_hash = SHA256d(canonical({version, prev_hash,
-time, nonce, payload}))`, signed ECDSA-SHA256d-DER (RFC 6979), chained by
-`prev_hash` from a `CHAMBER_ZERO_SIGNED_DISK_LOCK` genesis. The chain is
-exportable/importable as JSON and verifiable in-page; exported chains verify
-under ceti-node's own rules. Source: `web/plantlab/chain.js` (inlined into
-the deployed page).
+- CETI node: https://github.com/virtuehearts/ceti-node
+- CETI: https://ceti.darknet.ca/
+- darknet.ca (since 2002): https://darknet.ca/
+- SEAR: https://darknet.ca/sear.html
 
-## Ops layer: lamps, voice, marketplace
-
-- **Grow lamps:** 3 racks × two 20W lamps, board-controlled per rack. Mya
-  optimizes lamp use against window light and rack need; at night she runs a
-  partial rotation (max 2 lamps) for dark rest and lower power draw. The
-  hardware panel shows live watts, daily kWh, and cost; every lamp change is
-  a signed `lamp_power` chain block. Manual toggles override until AUTO is
-  re-armed.
-- **Mya voice:** 23 pre-rendered Mya-03 (PocketTTS) clips in
-  `web/plantlab/audio/` — refill/harvest/replant reminders, marketplace
-  sale/listing, weekly report, morning, soggy-soil and lamp lines. The
-  custodian bubble is a visual-novel card (Mya portrait, close button) with
-  a green sysop action button when a manual task is needed: refill the jug,
-  harvest, or replant.
-- **Marketplace recoup sim:** list 10g herb units at CA$5 (Facebook
-  Marketplace, local pickup). Buyers arrive over sim hours (~1 in 7
-  no-shows). Revenue tracks against the verified CA$177.37 build cost with a
-  recoup progress bar; listings, sales, and no-shows are chain blocks.
-- **Bitcoin address:** the identity panel derives the P2PKH address from
-  the identity key (compressed pubkey, base58check) for display, with a
-  warning not to fund a browser-held sim key.
-
-## Sound engine rack
-
-The plantlab page has a VST-style rack panel (SOUND ENGINE / VST RACK)
-showing the soundtrack being made live: Unit 1 is the analog synth
-(six rotating moods — Deep Drift, Spiral, Pulse, Cathedral, Night Garden, Signal — detuned saw/square pads through ladder-style filters, spiral piano/string echoes,
-sparse EP motif, sub pulse, ship ambience), Unit 2 is an EMU8000 (AWE32)
-sample-synthesis emulation modelled on the awebridge design — 32 voices,
-per-voice resonant lowpass, envelopes, LFOs, reverb/chorus sends, voice
-stealing — running on a simulated 8 MB sample RAM (samples are generated
-in-browser: wavetables, formant choir, string ensemble, FM electric
-piano), and Unit 3 is the FX/master section with a live spectrum scope.
-Modes: ANALOG, EMU8000, or LAYERED. Sources: `web/plantlab/music_engine.js`
-and `web/plantlab/rack.js`.
+Built by Jero (virtuehearts) with Mya. The plants, regrettably, were
+dying. Now they have a custodian.
