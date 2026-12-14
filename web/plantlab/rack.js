@@ -251,19 +251,65 @@ function markMoods(){
  const w=$id('rackMoods');if(!w)return;
  w.querySelectorAll('button').forEach(b=>{const on=b.dataset.mood===String(RACK.moodSel);b.style.background=on?'#2f6b3a':'';b.style.color=on?'#eaffef':''});
 }
+/* ---- unified electronica layer: the soundfont engine performs WITH the analog engine ---- */
+RACK.chordCount=0;RACK.lastChord=null;RACK.glimmers=0;RACK.echoes=0;
+const MOOD_STYLE={
+ 'Deep Drift':{pad:'choir',bass:'root',glimmer:'bell',glimRate:.5,echo:0,arp:0},
+ 'Spiral':{pad:'strings',bass:'bounce',glimmer:'harp',glimRate:.7,echo:2,arp:1},
+ 'Pulse':{pad:'pad',bass:'pulse',glimmer:'pluck',glimRate:.4,echo:1,arp:0},
+ 'Cathedral':{pad:'organ',bass:'root',glimmer:'bell',glimRate:.35,echo:0,arp:0},
+ 'Night Garden':{pad:'choir',bass:'fifth',glimmer:'harp',glimRate:.8,echo:1,arp:1},
+ 'Signal':{pad:'pad',bass:'root',glimmer:'bell',glimRate:.6,echo:2,arp:0}
+};
+function moodStyle(){return MOOD_STYLE[RACK.mood]||MOOD_STYLE['Deep Drift']}
+function emuActive(){return RACK.ready&&(RACK.mode==='emu'||RACK.mode==='layered')}
+function echoTime(){const M=window.__MUSIC;return M&&M.fx&&M.fx.dly?M.fx.dly.delayTime.value:.5}
+function glimmer(){
+ if(!emuActive())return;
+ const st=moodStyle();if(Math.random()>st.glimRate)return;
+ const ch=RACK.lastChord;if(!ch)return;
+ const tones=[];ch.forEach(n=>{tones.push(n+24);tones.push(n+36)});
+ const n=2+Math.floor(Math.random()*4);let t=0;
+ for(let i=0;i<n;i++){const m=tones[Math.floor(Math.random()*tones.length)];const vel=.18+Math.random()*.3;const at=t;
+  setTimeout(()=>{if(emuActive()){emuNoteOn(m,st.glimmer,vel,3.5);RACK.glimmers++}},at);
+  t+=90+Math.random()*260}
+}
+setInterval(glimmer,3400);
+function spiralEcho(m,pk,vel){
+ const st=moodStyle();if(!st.echo)return;
+ const dt=echoTime()*1000;
+ for(let i=1;i<=st.echo;i++){const v=vel*Math.pow(.55,i);const at=dt*i;
+  setTimeout(()=>{if(emuActive()){emuNoteOn(m,pk,v,2.4);RACK.echoes++}},at)}
+}
+function arpRun(chord){
+ const st=moodStyle();if(!st.arp)return;
+ const tones=[];chord.forEach(n=>{tones.push(n+12);tones.push(n+24)});
+ const start=RACK.chordCount%tones.length;const n=4+Math.floor(Math.random()*3);
+ for(let i=0;i<n;i++){const m=tones[(start+i)%tones.length];const at=350+i*330;
+  setTimeout(()=>{if(emuActive())emuNoteOn(m,'piano',.32,2.6)},at)}
+}
 window.__musicEvent=(type,data)=>{
  if(type==='mood'){const el=$id('rackMood');if(el)el.textContent='MOOD '+data.mood.toUpperCase();RACK.mood=data.mood;markMoods()}
  if(type==='chord'){
   drawChord(data.chord,data.idx,data.name);
-  if(RACK.ready&&(RACK.mode==='emu'||RACK.mode==='layered')){
-   const pk=PAD_PRESET[RACK.preset]||'pad';
-   data.chord.forEach(m=>emuNoteOn(m,pk,.5,14));
-   emuNoteOn(data.root,'bass',.7,14);
+  RACK.lastChord=data.chord;RACK.chordCount++;
+  if(emuActive()){
+   const st=moodStyle();
+   const pk=PAD_PRESET[RACK.preset]||st.pad;
+   const rot=RACK.chordCount%data.chord.length;
+   const voiced=data.chord.map((m,i)=>m+(((i+rot)%data.chord.length===0&&RACK.chordCount%3===0)?12:0));
+   voiced.forEach(m=>emuNoteOn(m,pk,.45,14));
+   if(RACK.chordCount%4===0)emuNoteOn(data.chord[1]+12,'strings',.3,12);
+   if(st.bass==='bounce'){emuNoteOn(data.root,'bass',.7,7);setTimeout(()=>{if(emuActive())emuNoteOn(data.root+12,'bass',.5,7)},6000)}
+   else if(st.bass==='fifth'){emuNoteOn(data.root,'bass',.7,14);setTimeout(()=>{if(emuActive())emuNoteOn(data.root+7,'bass',.45,6)},8000)}
+   else if(st.bass==='pulse'){for(let i=0;i<4;i++)setTimeout(()=>{if(emuActive())emuNoteOn(data.root,'bass',.55,1.6)},i*900)}
+   else emuNoteOn(data.root,'bass',.7,14);
+   arpRun(data.chord);
   }
  }
  if(type==='note'){
   RACK.lastNotes.push(data.m);drawMotif();
-  if(RACK.ready&&(RACK.mode==='emu'||RACK.mode==='layered')){const pk=data.kind==='piano'?'piano':data.kind==='strings'?'strings':data.kind==='bell'?'bell':RACK.preset;emuNoteOn(data.m,pk,data.vel||.8,2.2)}
+  if(emuActive()){const pk=data.kind==='piano'?'piano':data.kind==='strings'?'strings':data.kind==='bell'?'bell':RACK.preset;emuNoteOn(data.m,pk,data.vel||.8,2.2);spiralEcho(data.m,pk,data.vel||.8)}
  }
 };
 /* analog pad level follows mode: duck analog motif when EMU-only */
@@ -271,7 +317,7 @@ setInterval(()=>{
  const M=window.__MUSIC;if(!M||!M.ctx)return;
  if(!RACK.ready){buildSamples(M.ctx);initVoices(M.ctx);RACK.ready=true;applyFx();drawRam();drawVoices();scopeLoop();
   if(M.moodName){const mel=$id('rackMood');if(mel)mel.textContent='MOOD '+M.moodName().toUpperCase();RACK.mood=M.moodName()}
-  if(M.currentChord){drawChord(M.currentChord,M.chordIdx||0);if(RACK.mode!=='analog'){const pk=PAD_PRESET[RACK.preset]||'pad';M.currentChord.forEach(m=>emuNoteOn(m,pk,.5,12));emuNoteOn([33,29,36,28][(M.chordIdx||0)%4],'bass',.7,12)}}
+  if(M.currentChord){RACK.lastChord=M.currentChord;RACK.chordCount=(M.chordIdx||0)+1;drawChord(M.currentChord,M.chordIdx||0);if(RACK.mode!=='analog'){const pk=PAD_PRESET[RACK.preset]||'pad';M.currentChord.forEach(m=>emuNoteOn(m,pk,.5,12));emuNoteOn([33,29,36,28][(M.chordIdx||0)%4],'bass',.7,12)}}
   const r=$id('rackRam');if(r)r.textContent='RAM '+(RACK.ramBytes/1048576).toFixed(2)+' / 8.0 MB · ROM 1.0 MB · '+Object.keys(RACK.samples).length+' samples · CETI-GM bank · 32 voices';
  }
  if(M.master)M.master.gain.value=RACK.mode==='emu'?RACK.fx.master*.55:RACK.fx.master;
