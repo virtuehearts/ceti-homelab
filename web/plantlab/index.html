@@ -108,7 +108,7 @@ let device='webgpu';const adapter=navigator.gpu?await navigator.gpu.requestAdapt
 const dtypes={webgpu:{embed_tokens:'q4',vision_encoder:'q4',decoder_model_merged:'q4'},wasm:{embed_tokens:'q8',vision_encoder:'q8',decoder_model_merged:'q8'}};
 try{model=await t.Qwen3_5ForConditionalGeneration.from_pretrained(id,{device,dtype:dtypes[device],progress_callback})}
 catch(e){if(device==='wasm')throw e;self.postMessage({kind:'progress',p:{status:'WebGPU load failed ('+String(e.message||e).slice(0,80)+') — falling back to WASM CPU'}});device='wasm';model=await t.Qwen3_5ForConditionalGeneration.from_pretrained(id,{device,dtype:dtypes.wasm,progress_callback})}
-self.postMessage({kind:'ready',device});}else if(m.kind==='infer'){let prompt='<|im_start|>system\\nYou are Mya, custodian of the sysop's simulated CETI greenhouse. You adjust watering, grow lamp, temperature and humidity in the simulation, prompt the sysop to harvest, and give weekly reports. Use only supplied telemetry for numbers. This is a simulation; you do not control real hardware.<|im_end|>\\n<|im_start|>user\\n'+m.prompt+'<|im_end|>\\n<|im_start|>assistant\\n<think>\\n\\n</think>\\n\\n';let inputs=await processor(prompt),text='',tokens=0,start=performance.now();let streamer=new TextStreamer(processor.tokenizer,{skip_prompt:true,skip_special_tokens:true,token_callback_function:()=>tokens++,callback_function:t=>{text+=t;self.postMessage({kind:'token',id:m.id,text})}});let result=await model.generate({...inputs,max_new_tokens:m.max,do_sample:false,streamer});for(let v of Object.values(inputs))v?.dispose?.();result?.dispose?.();self.postMessage({kind:'done',id:m.id,text,tokens,seconds:(performance.now()-start)/1000});}}catch(e){self.postMessage({kind:'error',id:m.id,message:String(e.message||e)})}};`;
+self.postMessage({kind:'ready',device});}else if(m.kind==='infer'){let prompt='<|im_start|>system\\nYou are Mya, custodian of the simulated CETI greenhouse. You adjust watering, grow lamp, temperature and humidity in the simulation, prompt the sysop to harvest, and give weekly reports. Use only supplied telemetry for numbers. This is a simulation; you do not control real hardware.<|im_end|>\\n<|im_start|>user\\n'+m.prompt+'<|im_end|>\\n<|im_start|>assistant\\n<think>\\n\\n</think>\\n\\n';let inputs=await processor(prompt),text='',tokens=0,start=performance.now();let streamer=new TextStreamer(processor.tokenizer,{skip_prompt:true,skip_special_tokens:true,token_callback_function:()=>tokens++,callback_function:t=>{text+=t;self.postMessage({kind:'token',id:m.id,text})}});let result=await model.generate({...inputs,max_new_tokens:m.max,do_sample:false,streamer});for(let v of Object.values(inputs))v?.dispose?.();result?.dispose?.();self.postMessage({kind:'done',id:m.id,text,tokens,seconds:(performance.now()-start)/1000});}}catch(e){self.postMessage({kind:'error',id:m.id,message:String(e.message||e)})}};`;
 function initWorker(){let blob=new Blob([workerSource],{type:'text/javascript'}),url=URL.createObjectURL(blob);worker=new Worker(url,{type:'module'});URL.revokeObjectURL(url);worker.onmessage=({data:m})=>{if(m.kind==='progress'){$('progress').style.width=(m.p.progress??8)+'%';$('modelStatus').textContent=(m.p.file||'Model initialization')+' · '+(m.p.progress==null?m.p.status:Math.round(m.p.progress)+'%')}else if(m.kind==='ready'){loading=false;modelReady=true;$('gpu').textContent=(m.device==='wasm'?'WASM CPU READY':'WEBGPU READY');$('modelStatus').textContent='Qwen3.5-0.8B · '+(m.device==='wasm'?'Q8 · CPU inference (slower, still local)':'Q4 decoder · local inference');$('progress').style.width='100%';$('aiAuto').disabled=false;$('load').textContent='Unload model';$('load').disabled=false;message('ai','Model loaded. I can inspect current telemetry and propose bounded irrigation actions.')}else if(m.kind==='token'){pending.get(m.id)?.onToken?.(m.text)}else if(m.kind==='done'){let p=pending.get(m.id);pending.delete(m.id);p?.resolve(m)}else if(m.kind==='error'){if(m.id){let p=pending.get(m.id);pending.delete(m.id);p?.reject(Error(m.message))}else failModel(m.message)}};worker.onerror=e=>{if(!modelReady&&!window.__workerRetried){window.__workerRetried=true;$('modelStatus').textContent='Model worker stopped (often low memory) — retrying once…';setTimeout(()=>{try{initWorker();worker.postMessage({kind:'load'})}catch(e2){failModel('Worker failed to start')}},1500)}else failModel(e.message||'Worker failed — the model runtime could not start on this device')}}
 function failModel(reason){worker?.terminate();worker=null;modelReady=false;loading=false;busy=false;for(let p of pending.values())p.reject(Error(reason));pending.clear();$('gpu').textContent='UNAVAILABLE';$('modelStatus').textContent=reason+' · Rule mode remains operational.';$('load').disabled=false;$('load').textContent='Retry model load';$('aiAuto').checked=false;$('aiAuto').disabled=true;$('send').disabled=false;render()}
 $('load').onclick=()=>{if(modelReady){failModel('Model unloaded');$('gpu').textContent='NOT LOADED';$('load').textContent='Load WebGPU model';return}if(!navigator.gpu){failModel('WebGPU not available. Open via HTTPS or localhost in compatible Chrome/Edge.');return}loading=true;$('load').disabled=true;$('gpu').textContent='LOADING';$('modelStatus').textContent='Downloading runtime and model weights…';try{initWorker();worker.postMessage({kind:'load'})}catch(e){failModel(e.message)}};
@@ -1064,7 +1064,7 @@ function init(){
   const existingName=localStorage.getItem('ceti-plantlab-sysop');setPromptName();
   if(!existingName){
    namePending=true;
-   setTimeout(()=>{if(!namePending)return;say('Welcome to the greenhouse. I am Mya, your custodian. Before we begin, sysop — what name shall I call you? Tap my message and type any 8-letter word.');playLine('greeting');tty('[MYA] first-run greeting · awaiting sysop name');if(window.__chainCommit)__chainCommit({kind:'greeting',sim_day:1,sim_hour:S.h})},3200);
+   setTimeout(()=>{if(!namePending)return;say('Welcome to the greenhouse. I am Mya, your custodian. Before we begin, sysop — what name shall I call you? Tap my message and type any word of 2 to 8 letters.');playLine('greeting');tty('[MYA] first-run greeting · awaiting sysop name');if(window.__chainCommit)__chainCommit({kind:'greeting',sim_day:1,sim_hour:S.h})},3200);
    const b=$id('myaBubble');if(b)b.addEventListener('click',e=>{if(namePending&&e.target.id!=='myaClose')gotoTerminal()});
   }else if(!localStorage.getItem('ceti-plantlab-greeted')){
    localStorage.setItem('ceti-plantlab-greeted','1');
@@ -1074,12 +1074,14 @@ function init(){
  /* background model load: start Qwen without blocking the sim */
  try{
   if(typeof modelReady!=='undefined'&&!modelReady){
-   const kick=()=>{const lb=$id('load');if(lb&&!modelReady&&!loading){tty('[OK] Qwen custodian model loading in background');lb.click()}};
+   const kick=()=>{const lb=$id('load');if(lb&&!modelReady&&!loading){tty('[OK] Qwen custodian model loading in background (WebGPU, WASM fallback)');lb.click()}};
    if(window.requestIdleCallback)requestIdleCallback(kick,{timeout:4000});else setTimeout(kick,1500);
+   /* one automatic retry if the first load fails (network hiccup, worker OOM) */
+   setTimeout(()=>{try{const g=$id('gpu');if(!modelReady&&!loading&&g&&g.textContent==='UNAVAILABLE'){tty('[OK] retrying Qwen model load once');kick()}}catch(e){}},25000);
   }
  }catch(e){}
  let modelAnnounced=false;
- setInterval(()=>{try{if(typeof modelReady!=='undefined'&&modelReady&&!modelAnnounced){modelAnnounced=true;tty('[OK] Qwen custodian model ready — decisions now model-led')}}catch(e){}},2000);
+ setInterval(()=>{try{if(typeof modelReady!=='undefined'&&modelReady&&!modelAnnounced){modelAnnounced=true;tty('[OK] Qwen custodian model ready ('+($id('gpu')?$id('gpu').textContent:'')+') — decisions now model-led')}}catch(e){}},2000);
  tty('[OK] lamp board online · 3 racks × 2×20W · auto-optimize armed');
  tty('[OK] marketplace sim online · 10g units · CA$5 · recoup target CA$'+SETUP_COST.toFixed(2));
 }
@@ -1214,7 +1216,7 @@ function emuNoteOn(midi,presetKey,vel,holdSec){
 function el(html){const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstChild}
 function buildRack(){
  const sec=document.createElement('details');sec.className='panel accordion wide';sec.id='rackPanel';
- sec.innerHTML='<summary>SOUND ENGINE / VST RACK · ANALOG SYNTH + EMU8000</summary>'
+ sec.innerHTML='<summary>SOUND ENGINE</summary>'
  +'<div style="padding:12px 14px">'
  +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'
  +'<button id="rackModeAnalog" style="flex:1">ANALOG</button><button id="rackModeEmu" style="flex:1">EMU8000</button><button id="rackModeLayered" style="flex:1">LAYERED</button>'

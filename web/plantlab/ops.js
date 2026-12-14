@@ -284,7 +284,7 @@ function init(){
   const existingName=localStorage.getItem('ceti-plantlab-sysop');setPromptName();
   if(!existingName){
    namePending=true;
-   setTimeout(()=>{if(!namePending)return;say('Welcome to the greenhouse. I am Mya, your custodian. Before we begin, sysop — what name shall I call you? Tap my message and type any 8-letter word.');playLine('greeting');tty('[MYA] first-run greeting · awaiting sysop name');if(window.__chainCommit)__chainCommit({kind:'greeting',sim_day:1,sim_hour:S.h})},3200);
+   setTimeout(()=>{if(!namePending)return;say('Welcome to the greenhouse. I am Mya, your custodian. Before we begin, sysop — what name shall I call you? Tap my message and type any word of 2 to 8 letters.');playLine('greeting');tty('[MYA] first-run greeting · awaiting sysop name');if(window.__chainCommit)__chainCommit({kind:'greeting',sim_day:1,sim_hour:S.h})},3200);
    const b=$id('myaBubble');if(b)b.addEventListener('click',e=>{if(namePending&&e.target.id!=='myaClose')gotoTerminal()});
   }else if(!localStorage.getItem('ceti-plantlab-greeted')){
    localStorage.setItem('ceti-plantlab-greeted','1');
@@ -294,12 +294,14 @@ function init(){
  /* background model load: start Qwen without blocking the sim */
  try{
   if(typeof modelReady!=='undefined'&&!modelReady){
-   const kick=()=>{const lb=$id('load');if(lb&&!modelReady&&!loading){tty('[OK] Qwen custodian model loading in background');lb.click()}};
+   const kick=()=>{const lb=$id('load');if(lb&&!modelReady&&!loading){tty('[OK] Qwen custodian model loading in background (WebGPU, WASM fallback)');lb.click()}};
    if(window.requestIdleCallback)requestIdleCallback(kick,{timeout:4000});else setTimeout(kick,1500);
+   /* one automatic retry if the first load fails (network hiccup, worker OOM) */
+   setTimeout(()=>{try{const g=$id('gpu');if(!modelReady&&!loading&&g&&g.textContent==='UNAVAILABLE'){tty('[OK] retrying Qwen model load once');kick()}}catch(e){}},25000);
   }
  }catch(e){}
  let modelAnnounced=false;
- setInterval(()=>{try{if(typeof modelReady!=='undefined'&&modelReady&&!modelAnnounced){modelAnnounced=true;tty('[OK] Qwen custodian model ready — decisions now model-led')}}catch(e){}},2000);
+ setInterval(()=>{try{if(typeof modelReady!=='undefined'&&modelReady&&!modelAnnounced){modelAnnounced=true;tty('[OK] Qwen custodian model ready ('+($id('gpu')?$id('gpu').textContent:'')+') — decisions now model-led')}}catch(e){}},2000);
  tty('[OK] lamp board online · 3 racks × 2×20W · auto-optimize armed');
  tty('[OK] marketplace sim online · 10g units · CA$5 · recoup target CA$'+SETUP_COST.toFixed(2));
 }
