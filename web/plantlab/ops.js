@@ -11,8 +11,22 @@ const stamp=()=>({sim_day:1+Math.floor(S.h/24),sim_hour:S.h});
 const say=(t,c)=>{try{if(window.__say)window.__say(t,c)}catch(e){}};
 window.__sysopName=()=>{try{return localStorage.getItem('ceti-plantlab-sysop')||'sysop'}catch(e){return 'sysop'}};
 let namePending=false;
-function gotoTerminal(){const q=$id('question');const f=$id('chatForm');if(f)f.scrollIntoView({behavior:'smooth',block:'center'});if(q){q.value='/sysopname: ';q.focus();try{q.setSelectionRange(q.value.length,q.value.length)}catch(e){}}}
-window.__sysopNamed=w=>{namePending=false;setAction(null);tty('[MYA] sysop name set: '+w)};
+function gotoTerminal(){
+ const form=$id('ttyForm');const cmd=$id('cmd');
+ if(form&&cmd){
+  const lap=form.closest('details');if(lap)lap.open=true;
+  const led=$id('lapled');if(led&&led.textContent.includes('OFFLINE')){const b=$id('boot');if(b)b.click()}
+  const tabBtn=document.querySelector('[data-tab="terminal"]');if(tabBtn)tabBtn.click();
+  form.scrollIntoView({behavior:'smooth',block:'center'});
+  cmd.value='/sysopname: ';
+  setTimeout(()=>{cmd.focus();try{cmd.setSelectionRange(cmd.value.length,cmd.value.length)}catch(e){}},350);
+  tty('[MYA] type your 8-letter sysop name above and press EXEC');
+ }else{
+  const q=$id('question');const f=$id('chatForm');if(f)f.scrollIntoView({behavior:'smooth',block:'center'});if(q){q.value='/sysopname: ';q.focus()}
+ }
+}
+function setPromptName(){const pr=document.querySelector('#ttyForm .prompt');if(pr)pr.textContent=window.__sysopName().toLowerCase()+'@ceti:~$'}
+window.__sysopNamed=w=>{namePending=false;setAction(null);setPromptName();tty('[MYA] sysop name set: '+w)};
 const AVATAR='__MYA_FACE_URI__';
 /* ---------- voice (pre-rendered Mya-03 clips) ---------- */
 const VOICE={on:true,el:null,last:''};
@@ -253,7 +267,7 @@ function init(){
  const barLabel=bar?bar.querySelector('span'):null;if(barLabel){barLabel.style.cursor='pointer';barLabel.title='Show Mya dialogue';barLabel.onclick=()=>{bubbleClosed=false;const bb=$id('myaBubble');if(bb)bb.style.display=''}};
  /* first-run greeting: ask the sysop for a name */
  try{
-  const existingName=localStorage.getItem('ceti-plantlab-sysop');
+  const existingName=localStorage.getItem('ceti-plantlab-sysop');setPromptName();
   if(!existingName){
    namePending=true;
    setTimeout(()=>{if(!namePending)return;say('Welcome to the greenhouse. I am Mya, your custodian. Before we begin, sysop — what name shall I call you? Tap my message and type any 8-letter word.');playLine('greeting');tty('[MYA] first-run greeting · awaiting sysop name');if(window.__chainCommit)__chainCommit({kind:'greeting',sim_day:1,sim_hour:S.h})},3200);
