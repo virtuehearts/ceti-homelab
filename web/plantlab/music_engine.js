@@ -19,6 +19,7 @@ function musicStart(){
  const chD=ctx.createDelay(.05);chD.delayTime.value=.013;const chLfo=ctx.createOscillator();chLfo.frequency.value=.22;
  const chG=ctx.createGain();chG.gain.value=.004;chLfo.connect(chG);chG.connect(chD.delayTime);chLfo.start();
  const chWet=ctx.createGain();chWet.gain.value=.35;MUSIC.master.connect(chD);chD.connect(chWet);chWet.connect(comp);
+ MUSIC.fx={wet,fb,dwet,dly,chWet,chD,comp};
  /* chord field: Am9 - Fmaj7 - Cmaj9 - Em7 (MIDI), 16s each */
  const chords=[[45,52,55,59,64],[41,48,52,57,60],[48,55,59,62,64],[40,47,50,55,59]];
  const roots=[33,29,36,28];let ci=0;MUSIC.currentChord=chords[0];
@@ -38,7 +39,7 @@ function musicStart(){
    drift.connect(dg);dg.connect(o.detune);drift.start(t);drift.stop(t+dur+.2);
    o.connect(og);og.connect(f1);o.start(t);o.stop(t+dur+.2)});
  }
- const pad=()=>{if(!MUSIC.on)return;const t=ctx.currentTime,ch=chords[ci%chords.length];MUSIC.currentChord=ch;const root=roots[ci%roots.length];ci++;
+ const pad=()=>{if(!MUSIC.on)return;const t=ctx.currentTime,ch=chords[ci%chords.length];MUSIC.currentChord=ch;MUSIC.chordIdx=ci;const root=roots[ci%roots.length];ci++;if(window.__musicEvent)__musicEvent('chord',{chord:ch,root,idx:MUSIC.chordIdx});
   ch.forEach((m,k)=>padVoice(m,t,17.5,k<2?.045:.02));
   /* slow sub pulse on the root */
   const sub=ctx.createOscillator();sub.type='sine';sub.frequency.value=mf(root);
@@ -47,7 +48,7 @@ function musicStart(){
   MUSIC.timers.push(setTimeout(pad,16000))};
  /* sparse EP/bell motif: original random-walk phrases over chord tones, long silences */
  let motifIdx=2;
- function epNote(m,t,vel){
+ function epNote(m,t,vel){if(window.__musicEvent)__musicEvent('note',{m,vel,t});
   const partials=[[1,1,4.2],[2.76,.32,2.4],[5.4,.1,1.1]];
   const g=ctx.createGain();g.gain.value=vel;g.connect(MUSIC.master);g.connect(MUSIC.verbIn);g.connect(MUSIC.delayIn);
   partials.forEach(([mult,amp,dec])=>{
