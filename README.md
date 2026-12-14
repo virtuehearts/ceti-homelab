@@ -1,9 +1,14 @@
 # ceti-homelab
 
+> *Plant something. Sign everything. Own your compute.*
+> — [The Manifesto](MANIFESTO.md), by Jero
+
 **Mission CETI: Keeping Jero's Plants Alive** — a cheap, local-first,
 AI-decided plant watering system built from Temu parts, and the living
 greenhouse simulation that designs, tests, and narrates its 9-zone
-upgrade.
+upgrade. The agent runs the greenhouse, sells the herbs,
+pays back its own build cost in about two months, stores half its
+earnings in Bitcoin, and buys its own upgrades.
 
 - Live simulation: https://ceti.darknet.ca/plantlab/
 - Part of the CETI project: https://ceti.darknet.ca/ · https://darknet.ca/
@@ -67,6 +72,8 @@ and files a weekly report every Day 7. One sim day is three minutes.
 | ![Live habitat](docs/screenshots/01-live-habitat.png) | ![Virtual CETI laptop](docs/screenshots/02-virtual-laptop-console.png) |
 | Live habitat — Mya pops up over the 3D garden with updates and action prompts | The virtual CETI laptop — terminal, Mya/Qwen runtime, telemetry |
 | ![Sound engine rack](docs/screenshots/03-sound-engine-rack.png) | ![regula_core identity](docs/screenshots/04-regula-core-identity.png) |
+
+![Economy panel: payback, Bitcoin treasury, upgrades](docs/screenshots/05-economy-treasury.png)
 | Sound engine VST rack — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
 
 ## The simulation in detail
@@ -128,10 +135,25 @@ tamper with one block and verification fails at that block. The secret
 key never leaves your browser; `identity.dat` is its only backup, so
 treat it like a key.
 
-**Marketplace.** Harvested herbs list as 10 g units at CA$5. Buyers
-arrive over sim hours (about 1 in 7 no-shows). The panel tracks
-recoup against the CA$177.37 real build cost — 36 sales to break
-even. Every listing, sale, and no-show is a chain block.
+**Marketplace and the road to payback.** Harvested herbs list as
+10 g units at CA$5. Demand is realistic — about one buyer a day,
+sometimes a second, roughly 1 in 7 no-shows — so once the fast
+herbs mature around week 3 the greenhouse earns about CA$30–40 a
+week. Electricity is tracked to the cent (the lamp board optimizes
+hard; a few dollars a month). Revenue minus electricity covers the
+CA$177.37 build cost at about the two-month mark. The economy panel
+shows the net position and a payback ETA from the last 7 days of
+sales.
+
+**Bitcoin treasury and upgrades.** At payback, Mya proposes the
+split: store 50% of earnings in Bitcoin for future CETI projects,
+and put the rest in an upgrade fund. Approve it with one tap and
+every sale converts half to sats at the simulated BTC price (the
+treasury is simulated — real purchases stay in your own wallet).
+The fund buys real sim upgrades: premium seed stock (+20% yield),
+high-efficiency lamp boards (20 W → 14 W), a 10 L reservoir, and a
+CO2 + climate kit. Every purchase is a chain block. The greenhouse
+literally buys its own future hardware.
 
 ## The real hardware build
 
@@ -161,6 +183,7 @@ tropical_leafy).
 
 ```
 run_local.py                  local launcher (stdlib only)
+MANIFESTO.md                  why this exists, by Jero
 web/plantlab/index.html       the simulation (single file)
 web/plantlab/chain.js         regula_core identity + chain (source)
 web/plantlab/ops.js           custodian ops: voice, lamps, marketplace
@@ -209,4 +232,6 @@ The roadmap:
 - SEAR: https://darknet.ca/sear.html
 
 Built by Jero (virtuehearts) with Mya. The plants, regrettably, were
-dying. Now they have a custodian.
+dying. Now they have a custodian — and the custodian has a treasury.
+
+*Plant something. Sign everything. Own your compute.*
