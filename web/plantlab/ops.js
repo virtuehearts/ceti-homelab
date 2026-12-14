@@ -172,18 +172,20 @@ let bubbleClosed=false;
 const ACT={refillPrompted:false,deadPrompted:{},harvestPrompted:{},lastDay:1};
 function rebuildBubble(){
  const b=$id('myaBubble');if(!b)return;
- const prevText=($id('myaBubbleText')||{}).textContent||'';
+ b.style.pointerEvents='auto'; /* original bubble was pointer-events:none (text overlay) — buttons need hits */
+ const prevText=($id('myaSay')||{}).textContent||'';
  b.innerHTML='<div style="display:flex;gap:10px;align-items:flex-start">'
  +'<img src="'+AVATAR+'" alt="Mya" style="width:54px;height:54px;border-radius:50%;border:2px solid #71f5e6;object-fit:cover;flex:0 0 auto"/>'
  +'<div style="flex:1;min-width:0"><div style="font:10px ui-monospace,monospace;letter-spacing:.14em;color:#71f5e6">MYA · CUSTODIAN</div>'
- +'<div id="myaBubbleText" style="margin-top:2px"></div>'
+ +'<div id="myaSay" style="margin-top:2px"></div>'
  +'<div id="myaAction" style="margin-top:8px"></div>'
  +'<div style="display:flex;justify-content:flex-end;margin-top:6px"><button id="myaClose" style="font-size:11px;padding:3px 9px">✕ Close</button></div>'
  +'</div></div>';
- if(prevText)$id('myaBubbleText').textContent=prevText;
- $id('myaClose').onclick=()=>{bubbleClosed=true;b.style.display='none'};
- const obs=new MutationObserver(()=>{if(bubbleClosed){bubbleClosed=false;b.style.display=''}});
- obs.observe($id('myaBubbleText'),{childList:true,characterData:true,subtree:true});
+ if(prevText)$id('myaSay').textContent=prevText;
+ const closeIt=e=>{if(e){e.stopPropagation();e.preventDefault()}bubbleClosed=true;b.style.display='none'};
+ $id('myaClose').addEventListener('pointerdown',closeIt);$id('myaClose').addEventListener('click',closeIt);
+ const obs=new MutationObserver(()=>{if(!bubbleClosed&&b.style.display==='none')b.style.display=''});
+ obs.observe($id('myaSay'),{childList:true,characterData:true,subtree:true});
 }
 function setAction(label,fn){
  const a=$id('myaAction');if(!a)return;
@@ -196,6 +198,7 @@ function setAction(label,fn){
  const b=$id('myaBubble');if(b&&bubbleClosed){bubbleClosed=false;b.style.display=''}
 }
 function opsTick(){
+ const bb=$id('myaBubble');if(bb&&bubbleClosed&&bb.style.display!=='none')bb.style.display='none';
  /* power accounting */
  const dh=Math.max(0,S.h-POW.lastH);POW.lastH=S.h;
  if(dh>0){const wh=totalWatts()*dh;POW.wh+=wh;POW.dayWh+=wh}
@@ -242,6 +245,7 @@ function init(){
  lampOptimize(7500);
  setInterval(()=>{try{opsTick()}catch(e){}},1000);
  setInterval(()=>{try{mktRender()}catch(e){}},5000);
+ const barLabel=bar?bar.querySelector('span'):null;if(barLabel){barLabel.style.cursor='pointer';barLabel.title='Show Mya dialogue';barLabel.onclick=()=>{bubbleClosed=false;const bb=$id('myaBubble');if(bb)bb.style.display=''}};
  tty('[OK] lamp board online · 3 racks × 2×20W · auto-optimize armed');
  tty('[OK] marketplace sim online · 10g units · CA$5 · recoup target CA$'+SETUP_COST.toFixed(2));
 }
