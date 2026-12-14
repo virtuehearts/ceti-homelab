@@ -49,8 +49,8 @@ function musicStart(){
   if(window.__musicEvent)window.__musicEvent('mood',{mood:m.name,idx:moodIdx});
   if(window.ttyLine)ttyLine('[MUSIC] mood: '+m.name);
  }
- function padVoices(chord,bright,pan){
-  const t=ctx.currentTime;const dur=16+Math.random()*8;
+ function padVoices(chord,bright,pan,t0){
+  const t=t0||ctx.currentTime;const dur=16+Math.random()*8;
   chord.forEach((m,i)=>{
    [-6,5].forEach(det=>{
     const o=ctx.createOscillator();o.type=i%2?'sawtooth':'square';o.frequency.value=mf(m);o.detune.value=det+(Math.random()*4-2);
@@ -110,21 +110,21 @@ function musicStart(){
   o.connect(f);f.connect(g);g.connect(master);g.connect(echoIn);o.start(t);o.stop(t+.3);
   if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'pulse',mood:MOODS[moodIdx].name});
  }
- function ambience(){
-  if(!MUSIC.on)return;
-  const t=ctx.currentTime;const dur=10+Math.random()*14;
+ function ambience(atTime){
+  if(!MUSIC.on)return 8000;
+  const t=atTime||ctx.currentTime;const dur=10+Math.random()*14;
   const nb=ctx.createBuffer(1,ctx.sampleRate*dur,ctx.sampleRate);const nd=nb.getChannelData(0);let lp=0;
   for(let i=0;i<nd.length;i++){const w=Math.random()*2-1;lp+=.02*(w-lp);nd[i]=lp*Math.sin(Math.PI*i/nd.length)}
   const src=ctx.createBufferSource();src.buffer=nb;
   const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=380;
   const g=ctx.createGain();g.gain.value=.05;
   src.connect(f);f.connect(g);g.connect(master);g.connect(conv);src.start(t);
-  if(Math.random()<.5)bellNote(76+Math.floor(Math.random()*5)*2,.25,ctx.currentTime+2+Math.random()*6);
-  MUSIC._ambT=setTimeout(ambience,dur*700);
+  if(Math.random()<.5)bellNote(76+Math.floor(Math.random()*5)*2,.25,t+2+Math.random()*6);
+  return dur*700;
  }
  let spiralStep=0;
- function motif(){
-  if(!MUSIC.on)return;
+ function motif(atTime){
+  if(!MUSIC.on)return 6000;
   const m=MOODS[moodIdx];const chord=m.chords[chordIdx%m.chords.length];
   const tones=[];chord.forEach(n=>{tones.push(n+12);tones.push(n+24)});
   const phraseLen=m.motif==='spiral'?8:m.motif==='pulse'?6:m.motif==='signal'?2:3+Math.floor(Math.random()*3);
@@ -136,7 +136,7 @@ function musicStart(){
    else if(m.motif==='pulse'){note=chord[i%chord.length]+12}
    else{note=tones[Math.floor(Math.random()*tones.length)]}
    const vel=.4+Math.random()*.5;const at=wait;
-   const tNote=ctx.currentTime+.2+at/1000;
+   const tNote=(atTime||ctx.currentTime+.2)+at/1000;
    if(m.motif==='spiral'){i%2?pianoNote(note,vel,tNote):stringNote(note,vel,1.8,tNote)}
    else if(m.motif==='pulse'){pulseNote(note,vel,tNote)}
    else if(m.motif==='bell'){bellNote(note,vel,tNote)}
@@ -145,17 +145,20 @@ function musicStart(){
    wait+=m.motif==='spiral'?420:m.motif==='pulse'?300:900+Math.random()*1400;
   }
   spiralStep+=phraseLen;
-  MUSIC._motT=setTimeout(motif,wait+4000+Math.random()*9000);
+  return wait+4000+Math.random()*9000;
  }
- function chordCycle(){
+ let nextChordAt=0,nextMotifAt=0,nextAmbAt=0;
+ function schedTick(){
   if(!MUSIC.on)return;
+  const now=ctx.currentTime;if(nextChordAt<now)nextChordAt=now+.1;if(nextMotifAt<now)nextMotifAt=now+.3;if(nextAmbAt<now)nextAmbAt=now+.2;
+  const ahead=now+.8;
   if(moodAuto&&ctx.currentTime>moodUntil){moodIdx=(moodIdx+1+Math.floor(Math.random()*2))%MOODS.length;moodUntil=ctx.currentTime+100+Math.random()*80;applyMood()}
-  const m=MOODS[moodIdx];const chord=m.chords[chordIdx%m.chords.length];
-  padVoices(chord,m.bright,Math.random()*.4-.2);
-  chordIdx++;
-  MUSIC._chT=setTimeout(chordCycle,15000+Math.random()*7000);
+  while(nextChordAt<ahead){const m=MOODS[moodIdx];const chord=m.chords[chordIdx%m.chords.length];padVoices(chord,m.bright,Math.random()*.4-.2,nextChordAt);chordIdx++;nextChordAt+=15+Math.random()*7}
+  while(nextMotifAt<ahead){nextMotifAt+=motif(nextMotifAt)/1000}
+  while(nextAmbAt<ahead){nextAmbAt+=ambience(nextAmbAt)/1000}
  }
  MUSIC.on=true;
  moodUntil=ctx.currentTime+120;applyMood();
- chordCycle();motif();ambience();
+ nextChordAt=ctx.currentTime+.15;nextMotifAt=ctx.currentTime+1.2;nextAmbAt=ctx.currentTime+.4;
+ schedTick();MUSIC._sched=setInterval(schedTick,120);
 }
