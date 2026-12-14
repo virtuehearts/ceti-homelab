@@ -92,3 +92,17 @@ the deployed page).
 - **Bitcoin address:** the identity panel derives the P2PKH address from
   the identity key (compressed pubkey, base58check) for display, with a
   warning not to fund a browser-held sim key.
+
+## Sound engine rack
+
+The plantlab page has a VST-style rack panel (SOUND ENGINE / VST RACK)
+showing the soundtrack being made live: Unit 1 is the analog synth
+(EVE-style ambient: detuned saw/square pads through ladder-style filters,
+sparse EP motif, sub pulse, ship ambience), Unit 2 is an EMU8000 (AWE32)
+sample-synthesis emulation modelled on the awebridge design — 32 voices,
+per-voice resonant lowpass, envelopes, LFOs, reverb/chorus sends, voice
+stealing — running on a simulated 8 MB sample RAM (samples are generated
+in-browser: wavetables, formant choir, string ensemble, FM electric
+piano), and Unit 3 is the FX/master section with a live spectrum scope.
+Modes: ANALOG, EMU8000, or LAYERED. Sources: `web/plantlab/music_engine.js`
+and `web/plantlab/rack.js`.
