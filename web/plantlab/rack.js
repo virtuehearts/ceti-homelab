@@ -62,9 +62,13 @@ const PRESETS={
  strings:{name:'String Ensemble',sample:'strings',attack:1.1,decay:.6,sustain:.75,release:2.2,cutoff:2400,q:.8,lfoRate:.35,lfoDepth:180,rev:.45,dly:.15},
  choir:{name:'Choir Aah',sample:'choir',attack:.7,decay:.5,sustain:.8,release:1.8,cutoff:1800,q:1,lfoRate:.25,lfoDepth:120,rev:.55,dly:.2},
  pad:{name:'Warm Pad',sample:'saw',attack:1.8,decay:.8,sustain:.7,release:2.6,cutoff:1100,q:1.2,lfoRate:.12,lfoDepth:260,rev:.5,dly:.25},
- bass:{name:'Sub Bass',sample:'bass',attack:.01,decay:.3,sustain:.85,release:.5,cutoff:700,q:.6,lfoRate:0,lfoDepth:0,rev:.08,dly:0}
+ bass:{name:'Sub Bass',sample:'bass',attack:.01,decay:.3,sustain:.85,release:.5,cutoff:700,q:.6,lfoRate:0,lfoDepth:0,rev:.08,dly:0},
+ harp:{name:'Harp',sample:'harp',attack:.002,decay:1.6,sustain:.08,release:.8,cutoff:5200,q:.5,lfoRate:0,lfoDepth:0,rev:.5,dly:.45},
+ pluck:{name:'Pluck',sample:'pluck',attack:.002,decay:1.1,sustain:.05,release:.4,cutoff:4200,q:.6,lfoRate:0,lfoDepth:0,rev:.35,dly:.4},
+ organ:{name:'Organ',sample:'organ',attack:.35,decay:.4,sustain:.85,release:1.6,cutoff:2600,q:.7,lfoRate:.18,lfoDepth:60,rev:.55,dly:.15},
+ brass:{name:'Brass',sample:'brass',attack:.08,decay:.5,sustain:.7,release:1.2,cutoff:2000,q:.8,lfoRate:.25,lfoDepth:80,rev:.4,dly:.15}
 };
-const PAD_PRESET={strings:'strings',choir:'choir',pad:'pad',ep:'pad',piano:'pad',bell:'pad'};
+const PAD_PRESET={strings:'strings',choir:'choir',pad:'pad',ep:'pad',piano:'pad',bell:'pad',organ:'organ',harp:'pad',pluck:'pad',brass:'pad',bass:'pad'};
 
 /* ---------- EMU8000 voice pool ---------- */
 function initVoices(ctx){
@@ -74,7 +78,10 @@ function initVoices(ctx){
  RACK.dlySend=ctx.createGain();RACK.dlySend.connect(M.delayIn);
  for(let i=0;i<32;i++)RACK.voices.push({idx:i,active:false,note:-1,started:0,src:null,gain:null,preset:null});
 }
+const VOICE_CAP=24; /* polyphony cap: fewer simultaneous nodes = smoother audio on phones */
 function allocVoice(){
+ const active=RACK.voices.filter(v=>v.active);
+ if(active.length>=VOICE_CAP){const v=active.reduce((a,b)=>a.started<b.started?a:b);RACK.steals++;stopVoice(v,0.01);return v}
  let v=RACK.voices.find(v=>!v.active);
  if(!v){v=RACK.voices.reduce((a,b)=>a.started<b.started?a:b);RACK.steals++;stopVoice(v,0.01)}
  return v;
@@ -93,7 +100,7 @@ function pickSample(base,midi){
 function emuNoteOn(midi,presetKey,vel,holdSec){
  const M=window.__MUSIC;if(!M||!M.ctx||!RACK.ready)return;
  const ctx=M.ctx,t=ctx.currentTime+.02;
- const p=PRESETS[presetKey];const smp=pickSample(p.sample,midi);if(!smp)return;
+ const p=PRESETS[presetKey]||PRESETS.piano;const smp=pickSample(p.sample,midi);if(!smp)return;
  const v=allocVoice();
  const src=ctx.createBufferSource();src.buffer=smp.buf;src.loop=!!smp.loop;
  if(smp.loop){src.loopStart=smp.loopStart;src.loopEnd=smp.loopEnd}
@@ -227,8 +234,10 @@ function drawMotif(){
 /* spectrum scope */
 let _scopeFrame=0;
 function scopeLoop(){
+ const panel=$id('rackPanel');
+ if(!panel||!panel.open){setTimeout(scopeLoop,450);return} /* panel closed: no scope/voice drawing, audio keeps the thread */
  _scopeFrame++;
- if(_scopeFrame%3!==0){requestAnimationFrame(scopeLoop);return} /* ~20fps scope: keep the audio thread fed */
+ if(_scopeFrame%4!==0){requestAnimationFrame(scopeLoop);return} /* ~15fps scope: keep the audio thread fed */
  const cv=$id('rackScope');if(!cv){requestAnimationFrame(scopeLoop);return}
  const M=window.__MUSIC;
  if(M&&M.ctx&&RACK.ready){

@@ -61,11 +61,44 @@ const Gx=0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798n;
 const Gy=0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8n;
 const mod=(a,m)=>((a%m)+m)%m;
 function modInv(a,m){let[or,r]=[mod(a,m),m],[os,s]=[1n,0n];while(r){const q=or/r;[or,r]=[r,or-q*r];[os,s]=[s,os-q*s]}return mod(os,m)}
-function pAdd(p,q){if(!p)return q;if(!q)return p;const[x1,y1]=p,[x2,y2]=q;if(x1===x2&&(y1+y2)%P===0n)return null;const l=x1===x2?mod(3n*x1*x1*modInv(2n*y1,P),P):mod((y2-y1)*modInv(x2-x1,P),P);const x3=mod(l*l-x1-x2,P);return[x3,mod(l*(x1-x3)-y1,P)]}
-function pMul(k,p){let r=null,a=p;while(k){if(k&1n)r=pAdd(r,a);a=pAdd(a,a);k>>=1n}return r}
+/* Jacobian arithmetic + fixed-base G table: signing was ~45ms with affine modInv-per-add;
+   this brings it under ~5ms so chain commits stop starving the audio scheduler. */
+const INF=null;
+function jDouble(p){if(!p)return null;const[X,Y,Z]=p;if(Y===0n)return null;
+ const Y2=mod(Y*Y,P),S=mod(4n*X*Y2,P),M=mod(3n*X*X,P),T=mod(M*M-2n*S,P);
+ return[T,mod(M*(S-T)-8n*Y2*Y2,P),mod(2n*Y*Z,P)]}
+function jAdd(p,q){if(!p)return q;if(!q)return p;const[X1,Y1,Z1]=p,[X2,Y2,Z2]=q;
+ const Z1s=mod(Z1*Z1,P),Z2s=mod(Z2*Z2,P),U1=mod(X1*Z2s,P),U2=mod(X2*Z1s,P);
+ const S1=mod(Y1*Z2*Z2s,P),S2=mod(Y2*Z1*Z1s,P);
+ if(U1===U2)return S1===S2?jDouble(p):null;
+ const H=mod(U2-U1,P),R=mod(S2-S1,P),H2=mod(H*H,P),H3=mod(H*H2,P);
+ const X3=mod(R*R-H3-2n*U1*H2,P);
+ return[X3,mod(R*(U1*H2-X3)-S1*H3,P),mod(H*Z1*Z2,P)]}
+function jAddAff(p,a){if(!p)return[a[0],a[1],1n];const[X1,Y1,Z1]=p;
+ const Z1s=mod(Z1*Z1,P),U2=mod(a[0]*Z1s,P),S2=mod(a[1]*Z1*Z1s,P);
+ if(U2===X1)return S2===Y1?jDouble(p):null;
+ const H=mod(U2-X1,P),R=mod(S2-Y1,P),H2=mod(H*H,P),H3=mod(H*H2,P);
+ const X3=mod(R*R-H3-2n*X1*H2,P);
+ return[X3,mod(R*(X1*H2-X3)-Y1*H3,P),mod(H*Z1,P)]}
+function toAffine(p){if(!p)return null;const zi=modInv(p[2],P),zi2=mod(zi*zi,P);
+ return[mod(p[0]*zi2,P),mod(p[1]*zi2*zi,P)]}
+function batchAffine(pts){const n=pts.length,pre=new Array(n);let acc=1n;
+ for(let i=0;i<n;i++){pre[i]=acc;acc=mod(acc*pts[i][2],P)}
+ let inv=modInv(acc,P);const out=new Array(n);
+ for(let i=n-1;i>=0;i--){const zi=mod(inv*pre[i],P);inv=mod(inv*pts[i][2],P);
+  const zi2=mod(zi*zi,P);out[i]=[mod(pts[i][0]*zi2,P),mod(pts[i][1]*zi2*zi,P)]}
+ return out}
+const GTAB=(()=>{const tab=[];let base=[Gx,Gy,1n];const flat=[];
+ for(let w=0;w<64;w++){let cur=base;for(let d=1;d<16;d++){flat.push(cur);cur=jAdd(cur,base)}base=jDouble(jDouble(jDouble(jDouble(base))))}
+ const aff=batchAffine(flat);let idx=0;
+ for(let w=0;w<64;w++){tab.push(aff.slice(idx,idx+15));idx+=15}
+ return tab})();
+function pMulG(k){let r=null;for(let w=0;w<64;w++){const d=Number((k>>BigInt(4*w))&15n);if(d)r=jAddAff(r,GTAB[w][d-1])}return toAffine(r)}
+function pMul(k,p){let r=null,a=[p[0],p[1],1n];while(k){if(k&1n)r=jAddAff(r,p);a=jDouble(a);if(k>>1n)p=toAffine(a);k>>=1n}return toAffine(r)}
+function pAdd(p,q){if(!p)return q;if(!q)return p;return toAffine(jAddAff([p[0],p[1],1n],q))}
 const b2i=b=>BigInt('0x'+(hex(b)||'0'));
 const i2b=(i,n)=>unhex(i.toString(16).padStart(n*2,'0'));
-function pubFromSecret(secret){const d=b2i(secret);const[x,y]=pMul(d,[Gx,Gy]);return cat(u8([4]),i2b(x,32),i2b(y,32))}
+function pubFromSecret(secret){const d=b2i(secret);const[x,y]=pMulG(d);return cat(u8([4]),i2b(x,32),i2b(y,32))}
 function hmac256(key,data){const k=key.length>64?sha256(key):key;const kp=new Uint8Array(64);kp.set(k);const ip=kp.map(x=>x^0x36),op=kp.map(x=>x^0x5c);return sha256(cat(op,sha256(cat(ip,data))))}
 function rfc6979(secret,digest){
  const bx=cat(i2b(mod(b2i(secret),N),32),i2b(mod(b2i(digest),N),32));
@@ -76,7 +109,7 @@ function rfc6979(secret,digest){
 function derInt(i){let b=i2b(i,32);let j=0;while(j<31&&b[j]===0&&!(b[j+1]&0x80))j++;b=b.slice(j);if(b[0]&0x80)b=cat(u8([0]),b);return cat(u8([2,b.length]),b)}
 function ecdsaSign(secret,digest){
  const d=b2i(secret),z=b2i(digest),k=rfc6979(secret,digest);
- const r=mod(pMul(k,[Gx,Gy])[0],N);const s=mod(modInv(k,N)*(z+r*d),N); /* no low-s flip: matches ecdsa sign_digest_deterministic */
+ const r=mod(pMulG(k)[0],N);const s=mod(modInv(k,N)*(z+r*d),N); /* no low-s flip: matches ecdsa sign_digest_deterministic */
  const body=cat(derInt(r),derInt(s));return cat(u8([0x30,body.length]),body);
 }
 function ecdsaVerify(pub,digest,sig){
@@ -139,8 +172,8 @@ function makeBlock(id,payload,prev){
  const c=canonicalBlock(b);b.block_hash=hex(sha256d(c));b.sysop_sig=signPayload(id,c);
  return{version:b.version,prev_hash:b.prev_hash,time:b.time,nonce:b.nonce,payload:b.payload,node_id:b.node_id,sysop_sig:b.sysop_sig,block_hash:b.block_hash};
 }
-function verifyChain(blocks,id){
- let prev=GENESIS_PREV,foreign=0;
+function verifyChain(blocks,id,basePrev){
+ let prev=basePrev||GENESIS_PREV,foreign=0;
  for(let i=0;i<blocks.length;i++){const b=blocks[i];
   const c=canonicalBlock(b);
   if(hex(sha256d(c))!==b.block_hash)return{ok:false,height:blocks.length,failed_at:i,reason:'block hash mismatch'};
@@ -154,21 +187,31 @@ function verifyChain(blocks,id){
 /* ---------- sim integration ---------- */
 const ID_KEY='ceti-plantlab-identity',CHAIN_KEY='ceti-plantlab-chain';
 let ID=null,CHAIN=[],lastVerify=null;
+/* Memory bound: only the last 64 blocks stay loaded. Older blocks fold into a
+   checkpoint {height, hash}; the window still verifies link-by-link from it. */
+const CHAIN_WINDOW=64;
+let BASE={height:0,hash:GENESIS_PREV};
+const chainHeight=()=>BASE.height+CHAIN.length;
+function pruneChain(){while(CHAIN.length>CHAIN_WINDOW){const b=CHAIN.shift();BASE.height++;BASE.hash=b.block_hash}}
 const $id=id=>document.getElementById(id);
 const tty=s=>{try{if(typeof ttyLine==='function')ttyLine(s)}catch(e){}};
 const stamp=()=>({sim_day:1+Math.floor((window.S?S.h:0)/24),sim_hour:window.S?S.h:0});
 let saveTimer=null;
-function saveAll(){try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify(CHAIN))}catch(e){}}
+function saveAll(){flushCommits();try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify({v:2,base:BASE,blocks:CHAIN}))}catch(e){}}
 function saveSoon(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveAll()},1500)}
 function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:GENESIS_PREV}
-function commit(payload){
- if(!ID)return null;
- const b=makeBlock(ID,payload,tipHash());CHAIN.push(b);saveSoon();
- tty('[CHAIN] #'+(CHAIN.length-1)+' '+payload.kind+' · '+b.block_hash.slice(0,12)+'…');
- renderChain();return b;
-}
+/* Commits queue and sign in short slices so bursts of log lines never starve
+   the audio scheduler or the render loop. Order is preserved. */
+const commitQ=[];let commitTimer=null;
+function commit(payload){if(!ID)return null;commitQ.push(payload);scheduleCommits();return null}
+function scheduleCommits(){if(commitTimer)return;commitTimer=setTimeout(processCommits,40)}
+function processCommits(){commitTimer=null;const t0=performance.now();let last=null;
+ while(commitQ.length&&performance.now()-t0<6){const p=commitQ.shift();last=makeBlock(ID,p,tipHash());CHAIN.push(last);pruneChain()}
+ if(commitQ.length){scheduleCommits()}else{saveSoon();if(last)tty('[CHAIN] #'+(chainHeight()-1)+' '+last.payload.kind+' · '+last.block_hash.slice(0,12)+'…');renderChain()}}
+function flushCommits(){if(commitTimer){clearTimeout(commitTimer);commitTimer=null}
+ while(commitQ.length){const p=commitQ.shift();CHAIN.push(makeBlock(ID,p,tipHash()));pruneChain()}}
 window.__chainCommit=commit;
-window.__chain={get id(){return ID},get blocks(){return CHAIN},commit,verify:()=>verifyChain(CHAIN,ID),identityDict:()=>identityDict(ID),exportChain:()=>JSON.stringify(CHAIN,null,1)+'\n'};
+window.__chain={get id(){return ID},get blocks(){return CHAIN},get base(){return BASE},height:()=>chainHeight(),commit,flush:flushCommits,verify:()=>{flushCommits();const v=verifyChain(CHAIN,ID,BASE.hash);v.height=chainHeight();return v},identityDict:()=>identityDict(ID),exportChain:()=>{flushCommits();return JSON.stringify({checkpoint:BASE,blocks:CHAIN},null,1)+'\n'}};
 function download(name,text){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
@@ -183,15 +226,15 @@ function renderChain(){
  $id('idPub').textContent=ID?ID.public_hex.slice(0,26)+'…':'—';
  const btcEl=$id('idBtc');if(btcEl)btcEl.textContent=ID?btcAddress(ID):'—';
  $id('chainStatus').textContent=chainStatus();
- $id('chainMeta').textContent='height '+CHAIN.length+' · tip '+tipHash().slice(0,22)+'…';
+ $id('chainMeta').textContent='height '+chainHeight()+' · tip '+tipHash().slice(0,22)+'…'+(BASE.height?' · last '+CHAIN.length+' loaded · checkpoint #'+BASE.height:'');
  const list=$id('chainList');list.innerHTML='';
  CHAIN.slice(-50).reverse().forEach((b,i)=>{
   const d=document.createElement('div');d.style.cssText='font:10px ui-monospace,monospace;color:#9fc6cf;padding:3px 0;border-bottom:1px solid #1b2c35';
-  const h=CHAIN.length-1-i;
+  const h=chainHeight()-1-i;
   d.textContent='#'+h+' '+String(b.payload.kind||'?')+' · '+b.block_hash.slice(0,14)+'… · prev '+b.prev_hash.slice(0,8)+'… · sig '+String(b.sysop_sig).slice(0,10)+'…';
   list.appendChild(d);
  });
- const tip=$id('tip');if(tip)tip.textContent='regula_core · signed · block '+CHAIN.length+' · '+tipHash().slice(0,22)+'…';
+ const tip=$id('tip');if(tip)tip.textContent='regula_core · signed · block '+chainHeight()+' · '+tipHash().slice(0,22)+'…';
 }
 function buildPanel(){
  const sec=document.createElement('details');sec.className='panel accordion wide';sec.id='chainPanel';sec.style.gridColumn='1/-1';
@@ -226,17 +269,20 @@ function buildPanel(){
 /* ---------- boot ---------- */
 function boot(){
  try{const raw=localStorage.getItem(ID_KEY);ID=raw?identityFromDict(JSON.parse(raw)):newIdentity()}catch(e){ID=newIdentity()}
- try{const raw=localStorage.getItem(CHAIN_KEY);CHAIN=raw?JSON.parse(raw):[]}catch(e){CHAIN=[]}
- if(!Array.isArray(CHAIN))CHAIN=[];
+ try{const raw=localStorage.getItem(CHAIN_KEY);const parsed=raw?JSON.parse(raw):[];
+  if(Array.isArray(parsed)){CHAIN=parsed; /* legacy full chain: fold into checkpoint + window */
+   if(CHAIN.length>CHAIN_WINDOW){const keep=CHAIN.slice(-CHAIN_WINDOW);BASE={height:CHAIN.length-CHAIN_WINDOW,hash:CHAIN[CHAIN.length-CHAIN_WINDOW-1].block_hash};CHAIN=keep}}
+  else if(parsed&&Array.isArray(parsed.blocks)){CHAIN=parsed.blocks;BASE=parsed.base||{height:0,hash:GENESIS_PREV};pruneChain()}
+  else CHAIN=[]}catch(e){CHAIN=[]}
  const fresh=!CHAIN.length;
  if(fresh){
   CHAIN.push(makeBlock(ID,{kind:'genesis',genesis:GENESIS_TAG,node_id:ID.node_id,fingerprint:ID.fingerprint,sim:'ceti-plantlab'},GENESIS_PREV));
   if(window.ledger&&Array.isArray(ledger))for(const r of ledger)CHAIN.push(makeBlock(ID,{kind:'sim_log',log_kind:r.kind,detail:String(r.detail).slice(0,300),sim_hour:r.sim_hour,sim_day:1+Math.floor(r.sim_hour/24)},tipHash()));
  }
- lastVerify=verifyChain(CHAIN,ID);saveAll();
+ lastVerify=verifyChain(CHAIN,ID,BASE.hash);lastVerify.height=chainHeight();saveAll();
  buildPanel();renderChain();
  tty('[OK] regula_core identity · '+ID.fingerprint);
- tty('[CHAIN] height '+CHAIN.length+' · '+(lastVerify.ok?'verify OK':'verify FAIL'));
+ tty('[CHAIN] height '+chainHeight()+' · '+(lastVerify.ok?'verify OK':'verify FAIL')+(BASE.height?' · checkpoint #'+BASE.height:''));
  if(fresh)commit({kind:'boot',sim:'ceti-plantlab',fingerprint:ID.fingerprint,...stamp()});
  /* hook every sim log entry + resets into the chain */
  if(typeof window.log==='function'){const _log=window.log;window.log=function(kind,detail){_log(kind,detail);commit({kind:'sim_log',log_kind:String(kind),detail:String(detail).slice(0,300),...stamp()})}}

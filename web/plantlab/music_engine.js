@@ -150,8 +150,10 @@ function musicStart(){
  let nextChordAt=0,nextMotifAt=0,nextAmbAt=0;
  function schedTick(){
   if(!MUSIC.on)return;
-  const now=ctx.currentTime;if(nextChordAt<now)nextChordAt=now+.1;if(nextMotifAt<now)nextMotifAt=now+.3;if(nextAmbAt<now)nextAmbAt=now+.2;
-  const ahead=now+.8;
+  const now=ctx.currentTime;
+  if(nextChordAt<now-.05||nextMotifAt<now-.05)MUSIC.stats.late++;
+  if(nextChordAt<now)nextChordAt=now+.1;if(nextMotifAt<now)nextMotifAt=now+.3;if(nextAmbAt<now)nextAmbAt=now+.2;
+  const ahead=now+1.4;MUSIC.stats.ticks++;
   if(moodAuto&&ctx.currentTime>moodUntil){moodIdx=(moodIdx+1+Math.floor(Math.random()*2))%MOODS.length;moodUntil=ctx.currentTime+100+Math.random()*80;applyMood()}
   while(nextChordAt<ahead){const m=MOODS[moodIdx];const chord=m.chords[chordIdx%m.chords.length];padVoices(chord,m.bright,Math.random()*.4-.2,nextChordAt);chordIdx++;nextChordAt+=15+Math.random()*7}
   while(nextMotifAt<ahead){nextMotifAt+=motif(nextMotifAt)/1000}
@@ -160,5 +162,5 @@ function musicStart(){
  MUSIC.on=true;
  moodUntil=ctx.currentTime+120;applyMood();
  nextChordAt=ctx.currentTime+.15;nextMotifAt=ctx.currentTime+1.2;nextAmbAt=ctx.currentTime+.4;
- schedTick();MUSIC._sched=setInterval(schedTick,120);
+ MUSIC.stats=MUSIC.stats||{late:0,ticks:0};schedTick();MUSIC._sched=setInterval(schedTick,100);
 }
