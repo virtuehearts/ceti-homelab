@@ -110,6 +110,20 @@ function identityFromDict(d){
 }
 function newIdentity(){while(true){const s=crypto.getRandomValues(new Uint8Array(32));const d=b2i(s);if(d>=1n&&d<N)return deriveIdentity(s)}}
 function signPayload(id,payloadBytes){return hex(ecdsaSign(id.secret,sha256d(payloadBytes)))}
+/* Bitcoin P2PKH address derived from the identity key (display only) */
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function base58check(payload){
+ const full=cat(payload,sha256d(payload).slice(0,4));
+ let n=b2i(full),s='';while(n>0n){s=B58[Number(n%58n)]+s;n/=58n}
+ let zeros=0;while(zeros<full.length&&full[zeros]===0)zeros++;
+ return '1'.repeat(zeros)+s;
+}
+function btcAddress(id){
+ const x=id.public.slice(1,33),y=id.public.slice(33,65);
+ const comp=cat(u8([(y[31]&1)?3:2]),x);
+ const h=ripemd160(sha256(comp));
+ return base58check(cat(u8([0]),h));
+}
 /* ---------- chain (regula_core CRegulaBlock) ---------- */
 const VERSION=1,GENESIS_PREV='00'.repeat(32),GENESIS_TAG='CHAMBER_ZERO_SIGNED_DISK_LOCK';
 const escAscii=s=>s.replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
@@ -165,10 +179,11 @@ function renderChain(){
  $id('idFingerprint').textContent=ID?ID.fingerprint:'—';
  $id('idNode').textContent=ID?ID.node_id:'—';
  $id('idPub').textContent=ID?ID.public_hex.slice(0,26)+'…':'—';
+ const btcEl=$id('idBtc');if(btcEl)btcEl.textContent=ID?btcAddress(ID):'—';
  $id('chainStatus').textContent=chainStatus();
  $id('chainMeta').textContent='height '+CHAIN.length+' · tip '+tipHash().slice(0,22)+'…';
  const list=$id('chainList');list.innerHTML='';
- CHAIN.slice(-10).reverse().forEach((b,i)=>{
+ CHAIN.slice(-50).reverse().forEach((b,i)=>{
   const d=document.createElement('div');d.style.cssText='font:10px ui-monospace,monospace;color:#9fc6cf;padding:3px 0;border-bottom:1px solid #1b2c35';
   const h=CHAIN.length-1-i;
   d.textContent='#'+h+' '+String(b.payload.kind||'?')+' · '+b.block_hash.slice(0,14)+'… · prev '+b.prev_hash.slice(0,8)+'… · sig '+String(b.sysop_sig).slice(0,10)+'…';
@@ -177,17 +192,20 @@ function renderChain(){
  const tip=$id('tip');if(tip)tip.textContent='regula_core · signed · block '+CHAIN.length+' · '+tipHash().slice(0,22)+'…';
 }
 function buildPanel(){
- const sec=document.createElement('section');sec.className='panel wide';sec.id='chainPanel';sec.style.gridColumn='1/-1';
- sec.innerHTML='<div class="panelhead"><div><div class="eyebrow">REGULA_CORE / IDENTITY + BLOCK LEDGER</div><h2 style="font-size:15px">CETI node identity &amp; local chain</h2></div><span class="tag" id="chainMeta">height 0</span></div>'
+ const sec=document.createElement('details');sec.className='panel accordion wide';sec.id='chainPanel';sec.style.gridColumn='1/-1';
+ sec.innerHTML='<summary>REGULA_CORE / IDENTITY + BLOCK LEDGER · <span id="chainMeta">height 0</span></summary>'
+ +'<div class="panelhead"><div><div class="eyebrow">REGULA_CORE / IDENTITY + BLOCK LEDGER</div><h2 style="font-size:15px">CETI node identity &amp; local chain</h2></div></div>'
  +'<div style="font:12px ui-monospace,monospace;line-height:1.7">'
  +'<div>Fingerprint <strong id="idFingerprint" style="color:#71f5e6">—</strong></div>'
  +'<div>Node <span id="idNode" style="color:#9fc6cf">—</span></div>'
  +'<div>Public <span id="idPub" style="color:#9fc6cf">—</span></div>'
+ +'<div>Bitcoin <span id="idBtc" style="color:#ffb000;word-break:break-all">—</span> <button id="btnCopyBtc" style="font-size:10px;padding:2px 7px">Copy</button></div>'
+ +'<div style="font-size:10px;color:#8ba6ae">Bitcoin address derived from this identity key — display only. Do not send real BTC to a browser-held sim key; save identity.dat first and treat it like a key.</div>'
  +'<div id="chainStatus" style="color:#39ff14">—</div></div>'
  +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">'
  +'<button id="btnSaveId">Save identity.dat</button><button id="btnLoadId">Load identity.dat</button><button id="btnNewId">New identity</button>'
  +'<button id="btnExportChain">Export chain</button><button id="btnImportChain">Import chain</button><button id="btnVerifyChain">Verify chain</button></div>'
- +'<div id="chainList"></div>'
+ +'<div id="chainList" style="max-height:190px;overflow-y:auto;border:1px solid #1b2c35;padding:4px 8px"></div>'
  +'<div style="font-size:11px;color:#8ba6ae;margin-top:6px">Every action and every Mya log line is committed as a signed regula_core block. The secret key never leaves this browser — identity.dat is its only backup. Treat it like a key.</div>'
  +'<input type="file" id="idFile" accept=".dat,.json" style="display:none"/><input type="file" id="chainFile" accept=".json" style="display:none"/>';
  const logEl=$id('log');const anchor=logEl?logEl.closest('section'):null;
@@ -200,6 +218,8 @@ function buildPanel(){
  $id('btnImportChain').onclick=()=>$id('chainFile').click();
  $id('chainFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const blocks=JSON.parse(t);if(!Array.isArray(blocks))throw new Error('chain file must be a JSON array of blocks');const v=verifyChain(blocks,ID);if(!v.ok)throw new Error('chain invalid at block '+v.failed_at+': '+v.reason);if(!confirm('Replace the local chain with the imported one (height '+blocks.length+')?'))return;CHAIN=blocks;lastVerify=v;saveAll();renderChain();tty('[CHAIN] imported · height '+CHAIN.length);commit({kind:'chain_imported',height:CHAIN.length,...stamp()})}catch(err){tty('[CHAIN] import failed · '+err.message);alert('Chain import failed: '+err.message)}})};
  $id('btnVerifyChain').onclick=()=>{lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[CHAIN] verify · '+(lastVerify.ok?'OK · height '+lastVerify.height:'FAIL at '+lastVerify.failed_at+' · '+lastVerify.reason))};
+ $id('btnCopyBtc').onclick=()=>{if(ID&&navigator.clipboard)navigator.clipboard.writeText(btcAddress(ID));tty('[ID] bitcoin address copied · '+btcAddress(ID))};
+ const ls=document.createElement('style');ls.textContent='#log{max-height:240px;overflow-y:auto}';document.head.appendChild(ls);
 }
 /* ---------- boot ---------- */
 function boot(){
@@ -223,5 +243,5 @@ function boot(){
 }
 boot(); /* script sits at body end: DOM above exists, hooks land before custodian init */
 /* test hooks (harmless in production) */
-window.__regula={sha256,sha256d,ripemd160,hash160,pubFromSecret,ecdsaSign,ecdsaVerify,deriveIdentity,identityFromDict,identityDict,makeBlock,verifyChain,canonical,hex,unhex};
+window.__regula={sha256,sha256d,ripemd160,hash160,pubFromSecret,ecdsaSign,ecdsaVerify,deriveIdentity,identityFromDict,identityDict,makeBlock,verifyChain,canonical,hex,unhex,btcAddress};
 })();
