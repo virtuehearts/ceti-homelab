@@ -225,8 +225,11 @@ function drawMotif(){
  const m=$id('rackMotif');if(m)m.textContent=RACK.lastNotes.slice(-8).map(noteName).join(' → ')||'—';
 }
 /* spectrum scope */
+let _scopeFrame=0;
 function scopeLoop(){
- const cv=$id('rackScope');if(!cv)return;
+ _scopeFrame++;
+ if(_scopeFrame%3!==0){requestAnimationFrame(scopeLoop);return} /* ~20fps scope: keep the audio thread fed */
+ const cv=$id('rackScope');if(!cv){requestAnimationFrame(scopeLoop);return}
  const M=window.__MUSIC;
  if(M&&M.ctx&&RACK.ready){
   if(!RACK.analyser){RACK.analyser=M.ctx.createAnalyser();RACK.analyser.fftSize=512;M.master.connect(RACK.analyser)}
@@ -239,7 +242,7 @@ function scopeLoop(){
   for(let i=0;i<bars;i++){const v=freq[Math.floor(Math.pow(i/bars,1.6)*freq.length*.7)]/255;peak=Math.max(peak,v);const h=Math.max(2,v*H);g.fillRect(i*bw+1,H-h,bw-2,h)}
   const lv=$id('rackLevel');if(lv)lv.textContent='Output '+(peak>0?(20*Math.log10(peak)).toFixed(1):'—')+' dB · engine '+(M.engine||'analog')+' · mode '+RACK.mode.toUpperCase();
  }
- if(RACK.ready)drawVoices();
+ if(RACK.ready&&_scopeFrame%2===0)drawVoices();
  requestAnimationFrame(scopeLoop);
 }
 

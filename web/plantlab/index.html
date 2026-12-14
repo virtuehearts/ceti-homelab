@@ -580,16 +580,26 @@ const mf=m=>440*Math.pow(2,(m-69)/12);
    deep drift pads, spiral hypnotic piano/string echoes, an electronic
    pulse, a slow cathedral, a warm night garden, and a sparse signal.
    Everything is synthesized live; nothing is sampled or copied. */
+/* CETI plantlab soundtrack engine v3 — built-in analog synthesizer.
+   Six moods rotate so the music stays in one style but never loops:
+   deep drift pads, spiral hypnotic piano/string echoes, an electronic
+   pulse, a slow cathedral, a warm night garden, and a sparse signal.
+   Everything is synthesized live; nothing is sampled or copied. */
+/* CETI plantlab soundtrack engine v3 — built-in analog synthesizer.
+   Six moods rotate so the music stays in one style but never loops:
+   deep drift pads, spiral hypnotic piano/string echoes, an electronic
+   pulse, a slow cathedral, a warm night garden, and a sparse signal.
+   Everything is synthesized live; nothing is sampled or copied. */
 function musicStart(){
  if(MUSIC.started){if(MUSIC.ctx)MUSIC.ctx.resume();return}
  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
- MUSIC.started=true;const ctx=MUSIC.ctx=new AC();
+ MUSIC.started=true;const ctx=MUSIC.ctx=new AC({latencyHint:'playback'}); /* large hardware buffer: ambient music, glitch-proof */
  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.connect(ctx.destination);
  MUSIC.master=ctx.createGain();MUSIC.master.gain.value=.55;MUSIC.master.connect(comp);
  const master=MUSIC.master;
  MUSIC.analyser=ctx.createAnalyser();MUSIC.analyser.fftSize=256;master.connect(MUSIC.analyser);
  /* generated dark hall reverb */
- const conv=ctx.createConvolver();const len=ctx.sampleRate*6;const ir=ctx.createBuffer(2,len,ctx.sampleRate);
+ const conv=ctx.createConvolver();const len=ctx.sampleRate*3.5;const ir=ctx.createBuffer(2,len,ctx.sampleRate);
  for(let c=0;c<2;c++){const d=ir.getChannelData(c);let lp=0;for(let i=0;i<len;i++){const w=(Math.random()*2-1)*Math.pow(1-i/len,2.6);lp+=.12*(w-lp);d[i]=lp*2.2}}
  conv.buffer=ir;const wet=ctx.createGain();wet.gain.value=.35;conv.connect(wet);wet.connect(master);
  /* ping-pong spiral echo: two dotted delays cross-feeding */
@@ -631,14 +641,12 @@ function musicStart(){
   chord.forEach((m,i)=>{
    [-6,5].forEach(det=>{
     const o=ctx.createOscillator();o.type=i%2?'sawtooth':'square';o.frequency.value=mf(m);o.detune.value=det+(Math.random()*4-2);
-    const f1=ctx.createBiquadFilter();f1.type='lowpass';f1.Q.value=.7;
-    const f2=ctx.createBiquadFilter();f2.type='lowpass';f2.Q.value=.7;
+    const f1=ctx.createBiquadFilter();f1.type='lowpass';f1.Q.value=.9;
     f1.frequency.setValueAtTime(bright*.6,t);f1.frequency.linearRampToValueAtTime(bright,t+dur*.4);f1.frequency.linearRampToValueAtTime(bright*.5,t+dur);
-    f2.frequency.value=bright*.8;
     const drift=ctx.createOscillator();drift.frequency.value=.05+Math.random()*.06;const dg=ctx.createGain();dg.gain.value=bright*.12;drift.connect(dg);dg.connect(f1.frequency);drift.start(t);drift.stop(t+dur+1);
     const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.028,t+dur*.3);g.gain.setValueAtTime(.028,t+dur*.65);g.gain.linearRampToValueAtTime(0,t+dur);
     const p=ctx.createStereoPanner();p.pan.value=pan+(i-(chord.length-1)/2)*.18;
-    o.connect(f1);f1.connect(f2);f2.connect(g);g.connect(p);p.connect(master);p.connect(conv);p.connect(chIn);
+    o.connect(f1);f1.connect(g);g.connect(p);p.connect(master);p.connect(conv);p.connect(chIn);
     o.start(t);o.stop(t+dur+.2);
    });
   });
@@ -648,8 +656,8 @@ function musicStart(){
   MUSIC.currentChord=chord.slice();MUSIC.chordIdx=chordIdx;
   if(window.__musicEvent)window.__musicEvent('chord',{chord:chord.slice(),root:chord[0],idx:chordIdx,name:MOODS[moodIdx].names[chordIdx%MOODS[moodIdx].chords.length]});
  }
- function pianoNote(m,vel){
-  const t=ctx.currentTime;
+ function pianoNote(m,vel,t0){
+  const t=t0||ctx.currentTime;
   [[1,.5],[2,.18],[3,.07]].forEach(([mult,amp])=>{
    const o=ctx.createOscillator();o.type='triangle';o.frequency.value=mf(m)*mult;
    const g=ctx.createGain();g.gain.setValueAtTime(amp*vel,t);g.gain.exponentialRampToValueAtTime(.0001,t+2.6/mult);
@@ -661,8 +669,8 @@ function musicStart(){
   const ng=ctx.createGain();ng.gain.value=.12*vel;ns.connect(nf);nf.connect(ng);ng.connect(master);ns.start(t);
   if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'piano',mood:MOODS[moodIdx].name});
  }
- function stringNote(m,vel,hold){
-  const t=ctx.currentTime;
+ function stringNote(m,vel,hold,t0){
+  const t=t0||ctx.currentTime;
   [-7,0,7].forEach(det=>{
    const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=mf(m);o.detune.value=det;
    const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=1500;f.Q.value=.5;
@@ -672,8 +680,8 @@ function musicStart(){
   });
   if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'strings',mood:MOODS[moodIdx].name});
  }
- function bellNote(m,vel){
-  const t=ctx.currentTime;
+ function bellNote(m,vel,t0){
+  const t=t0||ctx.currentTime;
   [[1,.16],[2.76,.05],[5.4,.02]].forEach(([mult,amp])=>{
    const o=ctx.createOscillator();o.type='sine';o.frequency.value=mf(m)*mult;
    const g=ctx.createGain();g.gain.setValueAtTime(amp*vel,t);g.gain.exponentialRampToValueAtTime(.0001,t+3.4/mult);
@@ -681,8 +689,8 @@ function musicStart(){
   });
   if(window.__musicEvent)window.__musicEvent('note',{m,vel,t,kind:'bell',mood:MOODS[moodIdx].name});
  }
- function pulseNote(m,vel){
-  const t=ctx.currentTime;
+ function pulseNote(m,vel,t0){
+  const t=t0||ctx.currentTime;
   const o=ctx.createOscillator();o.type='square';o.frequency.value=mf(m);
   const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(2200,t);f.frequency.exponentialRampToValueAtTime(300,t+.22);
   const g=ctx.createGain();g.gain.setValueAtTime(.09*vel,t);g.gain.exponentialRampToValueAtTime(.0001,t+.28);
@@ -698,7 +706,7 @@ function musicStart(){
   const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=380;
   const g=ctx.createGain();g.gain.value=.05;
   src.connect(f);f.connect(g);g.connect(master);g.connect(conv);src.start(t);
-  if(Math.random()<.5)setTimeout(()=>{if(MUSIC.on)bellNote(76+Math.floor(Math.random()*5)*2,.25)},2000+Math.random()*6000);
+  if(Math.random()<.5)bellNote(76+Math.floor(Math.random()*5)*2,.25,ctx.currentTime+2+Math.random()*6);
   MUSIC._ambT=setTimeout(ambience,dur*700);
  }
  let spiralStep=0;
@@ -715,13 +723,12 @@ function musicStart(){
    else if(m.motif==='pulse'){note=chord[i%chord.length]+12}
    else{note=tones[Math.floor(Math.random()*tones.length)]}
    const vel=.4+Math.random()*.5;const at=wait;
-   setTimeout(()=>{if(!MUSIC.on)return;
-    if(m.motif==='spiral'){i%2?pianoNote(note,vel):stringNote(note,vel,1.8)}
-    else if(m.motif==='pulse'){pulseNote(note,vel)}
-    else if(m.motif==='bell'){bellNote(note,vel)}
-    else if(m.motif==='signal'){bellNote(note,.3)}
-    else{pianoNote(note,vel*.8)}
-   },at);
+   const tNote=ctx.currentTime+.2+at/1000;
+   if(m.motif==='spiral'){i%2?pianoNote(note,vel,tNote):stringNote(note,vel,1.8,tNote)}
+   else if(m.motif==='pulse'){pulseNote(note,vel,tNote)}
+   else if(m.motif==='bell'){bellNote(note,vel,tNote)}
+   else if(m.motif==='signal'){bellNote(note,.3,tNote)}
+   else{pianoNote(note,vel*.8,tNote)}
    wait+=m.motif==='spiral'?420:m.motif==='pulse'?300:900+Math.random()*1400;
   }
   spiralStep+=phraseLen;
@@ -1372,8 +1379,11 @@ function drawMotif(){
  const m=$id('rackMotif');if(m)m.textContent=RACK.lastNotes.slice(-8).map(noteName).join(' → ')||'—';
 }
 /* spectrum scope */
+let _scopeFrame=0;
 function scopeLoop(){
- const cv=$id('rackScope');if(!cv)return;
+ _scopeFrame++;
+ if(_scopeFrame%3!==0){requestAnimationFrame(scopeLoop);return} /* ~20fps scope: keep the audio thread fed */
+ const cv=$id('rackScope');if(!cv){requestAnimationFrame(scopeLoop);return}
  const M=window.__MUSIC;
  if(M&&M.ctx&&RACK.ready){
   if(!RACK.analyser){RACK.analyser=M.ctx.createAnalyser();RACK.analyser.fftSize=512;M.master.connect(RACK.analyser)}
@@ -1386,7 +1396,7 @@ function scopeLoop(){
   for(let i=0;i<bars;i++){const v=freq[Math.floor(Math.pow(i/bars,1.6)*freq.length*.7)]/255;peak=Math.max(peak,v);const h=Math.max(2,v*H);g.fillRect(i*bw+1,H-h,bw-2,h)}
   const lv=$id('rackLevel');if(lv)lv.textContent='Output '+(peak>0?(20*Math.log10(peak)).toFixed(1):'—')+' dB · engine '+(M.engine||'analog')+' · mode '+RACK.mode.toUpperCase();
  }
- if(RACK.ready)drawVoices();
+ if(RACK.ready&&_scopeFrame%2===0)drawVoices();
  requestAnimationFrame(scopeLoop);
 }
 
