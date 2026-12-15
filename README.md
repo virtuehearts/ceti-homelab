@@ -21,6 +21,10 @@ its earnings in Bitcoin, and buys its own upgrades.
   node identity and signed ledger, in a terminal RPG and a story engine.
   An identity.dat or chain exported here verifies there.
 
+<img src="docs/artwork/ceti-family.webp" width="420" alt="Mya at the JERO-NODE CORE — one core reflected in every chamber">
+
+*Mya at the JERO-NODE CORE: one core, reflected in every chamber. The mirrors check each other.*
+
 ## Run it locally (Python, 30 seconds)
 
 ```bash
