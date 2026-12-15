@@ -1768,16 +1768,66 @@ function nextStep(){
  if(next)return 'NEXT STEP · '+next.hint;
  const open=CH.find(c=>!done[c.id]&&unlocked(c));
  if(open)return 'NEXT STEP · Chapter '+open.n+' “'+open.title+'” is open — pick a choice above.';
- return 'NEXT STEP · All chapters complete. Free play: grow, sell, upgrade, expand the treasury.';
+ return 'NEXT STEP · All chapters complete. Keep growing: sell, upgrade, expand the treasury — the node is yours.';
+}
+
+const GUIDE={
+ name:{clip:'greeting',line:'Before we begin, sysop — tap my message and set your name in the terminal.'},
+ refill:{clip:'refill',line:'The reservoir is running low. Tap the green refill button when you are ready.'},
+ harvest:{clip:'guide_harvest',line:'A herb is ready. Tap the green harvest button and I will pick it at peak health.'},
+ sell:{clip:'guide_sell',line:'We have herbs in storage. List ten grams in the marketplace and a buyer will come.'},
+ quiet:{clip:'guide_quiet',line:'Demand is quiet today. A small price cut, or a little ad budget, can wake it up.'},
+ ads:{clip:'guide_ads',line:'Sales are flowing. A small weekly ad budget would grow our following even faster.'},
+ reputation:{clip:'guide_reputation',line:'Our reputation needs care. Healthy plants and peak harvests will bring buyers back.'},
+ listing:{clip:'guide_listing',line:'A listing is live. Buyers arrive with followers, reputation, and good weather. Keep the racks thriving.'},
+ payback:{clip:'guide_payback',line:'We have paid back the build cost. Accept my proposal and half our earnings go to Bitcoin.'},
+ upgrade:{clip:'guide_upgrade',line:'The upgrade fund is ready. Choose an upgrade and the greenhouse grows stronger.'},
+ chapter:{clip:'guide_chapter',line:'A new chapter is open. Pick a choice in the Winter Protocol panel and we move forward together.'},
+ complete:{clip:'guide_complete',line:'All chapters complete. The node is yours, sysop. Keep growing, selling, and expanding the treasury.'}
+};
+window.__guideLog=[];
+let _guideKey='',_guideAt=0;
+function guideKey(){
+ try{
+  if(!localStorage.getItem('ceti-plantlab-sysop'))return 'name';
+  if(S.tank<800)return 'refill';
+  const ready=S.plants.findIndex(pl=>pl.alive&&pl.growth>=.73&&pl.health>=40);
+  if(ready>=0)return 'harvest';
+  const inv=S.plants.map((pl,i)=>({i,g:pl.stored||0})).filter(x=>x.g>=10);
+  const listed=window.__mkt&&__mkt.listings&&__mkt.listings.length>0;
+  if(inv.length&&!listed)return 'sell';
+  const mk=window.__market?window.__market():null;
+  if(mk&&mk.buyersToday===0&&mk.price>4)return 'quiet';
+  if(mk&&window.__mkt&&__mkt.sales>0&&mk.adWeekly===0&&!mk.manageAds)return 'ads';
+  if(mk&&mk.reputation<45)return 'reputation';
+  if(listed)return 'listing';
+  if(window.__econ&&__econ.paybackDay>0&&!__econ.split)return 'payback';
+  if(window.__econ&&__econ.fund>=25)return 'upgrade';
+  const open=CH.find(c=>!done[c.id]&&unlocked(c));
+  if(open)return 'chapter';
+  return 'complete';
+ }catch(e){return ''}
+}
+function maybeGuide(){
+ const k=guideKey();if(!k)return;
+ const now=Date.now();
+ if(k===_guideKey)return;
+ if(now-_guideAt<25000)return;
+ _guideKey=k;_guideAt=now;
+ const g=GUIDE[k];if(!g)return;
+ window.__guideLog.push({key:k,clip:g.clip,at:now});
+ if(window.__say)__say(g.line);
+ if(window.__playLine)__playLine(g.clip);
 }
 let announced={};
 function checkUnlocks(){
  CH.forEach((c,i)=>{if(unlocked(c)&&!announced[c.id]){announced[c.id]=true;
-  if(i>0&&!done[c.id]){cur=i;if(window.__say)__say('Chapter '+c.n+' unlocked: '+c.title+'. '+c.text);
+  if(i>0&&!done[c.id]){cur=i;if(window.__say)__say('Chapter '+c.n+' unlocked: '+c.title+'. '+c.text);if(window.__playLine)__playLine('chapter'+parseInt(c.n,10));window.__guideLog.push({key:'chapter'+parseInt(c.n,10),clip:'chapter'+parseInt(c.n,10),at:Date.now()});
    if(window.__chainCommit)__chainCommit({kind:'story_unlock',chapter:c.id});}}});
 }
 function renderStory(){
  const el=$id('storyBody');if(!el)return;
+ try{maybeGuide()}catch(e){}
  const tabs=$id('storyTabs');tabs.innerHTML='';
  CH.forEach((c,i)=>{
   const b=document.createElement('button');b.style.cssText='font-size:11px;padding:5px 9px';
@@ -1814,7 +1864,7 @@ function buildStory(){
   +'<div style="padding:12px 14px"><div id="storyTabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>'
   +'<div id="storyBody"></div>'
   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
-  +'<button id="storyJournal">Journal</button><button id="storyExport">Export journal</button><button id="storyFree">Free play</button></div>'
+  +'<button id="storyJournal">Journal</button><button id="storyExport">Export journal</button></div>'
   +'<div style="font:11px ui-monospace,monospace;color:#8ba6ae;margin-top:8px">OPERATOR OBJECTIVES · grow → harvest → sell → payback → treasury → sovereign node</div></div>';
  const habitat=document.querySelector('.habitat');
  if(habitat)habitat.after(sec);else document.querySelector('main').appendChild(sec);
@@ -1823,7 +1873,6 @@ function buildStory(){
   const data={exported:new Date().toISOString(),story:done,chain:window.__chain?{checkpoint:__chain.base,height:__chain.height(),blocks:__chain.blocks}:null,log:($id('log')||{}).textContent||''};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='ceti-winter-protocol-journal.json';a.click();
  };
- $id('storyFree').onclick=()=>{sec.style.display='none';if(window.__say)__say('Free play. The story waits whenever you want it back — refresh to reopen the Winter Protocol.')};
  renderStory();
  setInterval(()=>{try{checkUnlocks();renderStory()}catch(e){}},4000);
 }
@@ -1831,9 +1880,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 window.__story={chapters:CH,done:()=>done};
 })();
 </script>
+
 <script id="ceti-world-engine">
 /* CETI WORLD: native WebGL scene engine, no libraries or network assets. */
-(()=>{'use strict';const __init=()=>{
+(()=>{'use strict';
 const old=document.getElementById('garden'),wrap=document.getElementById('roomWrap');if(!old||!wrap)return;
 const el=document.createElement('canvas');el.id='worldGPU';el.setAttribute('aria-label','Interactive WebGL 3D world');el.tabIndex=0;old.after(el);
 const gl=el.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:false});const ctx=gl?null:el.getContext('2d');if(!gl&&!ctx){el.remove();return;}const engineName=gl?'WEBGL GPU':'3D SOFTWARE FALLBACK';
@@ -1879,21 +1929,24 @@ function infoText(t,plant=false){info.replaceChildren();let b=document.createEle
 function switchScene(s){scene=s;selected=null;camera3.yaw=.20;camera3.pitch=.26;camera3.zoom=1;camera3.panX=0;camera3.panY=0;nav.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.world===s));let l=locs.find(x=>x[0]===s);hud.innerHTML='<b>'+l[1]+'</b><small>'+engineName+' · LIVE SIMULATION</small>';infoText(s==='apartment'?'Select plants, laptop or reservoir.':s==='workshop'?'Inspect the board, repair MQTT or open the CETI console.':'Tap the counter to fulfill campaign orders.');try{log('SCENE','Visited '+s)}catch{}}
 for(let l of locs){let b=document.createElement('button');b.dataset.world=l[0];b.innerHTML='<b>'+l[1]+'</b><small>'+l[2]+'</small>';b.onclick=()=>switchScene(l[0]);nav.append(b)}
 const fbo=gl?.createFramebuffer(),tex=gl?.createTexture(),depth=gl?.createRenderbuffer();let softFaces=[];let fbW=0,fbH=0;
-function resize(){let d=Math.min(devicePixelRatio||1,1.25),w=Math.max(1,Math.round(el.clientWidth*d)),h=Math.max(1,Math.round(el.clientHeight*d));if(el.width!==w||el.height!==h){el.width=w;el.height=h}return [w,h]}
+function resize(){let d=Math.min(devicePixelRatio||1,window.__dprCap||1.25),w=Math.max(1,Math.round(el.clientWidth*d)),h=Math.max(1,Math.round(el.clientHeight*d));if(el.width!==w||el.height!==h){el.width=w;el.height=h}return [w,h]}
 function pick(x,y){if(!lastVP)return;if(!gl){if(softIDs){let ix=Math.max(0,Math.min(sw-1,Math.floor(x/el.clientWidth*sw))),iy=Math.max(0,Math.min(shh-1,Math.floor(y/el.clientHeight*shh)));act(ids[softIDs[iy*sw+ix]])}return;}let [w,h]=resize();if(fbW!==w||fbH!==h){fbW=w;fbH=h;gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)}else gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.disable(gl.DITHER);gl.uniform1f(un.picking,1);gl.drawArrays(gl.TRIANGLES,0,vertices.length/13);let p=new Uint8Array(4);gl.readPixels(Math.max(0,Math.min(w-1,Math.floor(x/el.clientWidth*w))),Math.max(0,Math.min(h-1,Math.floor((1-y/el.clientHeight)*h))),1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.uniform1f(un.picking,0);gl.enable(gl.DITHER);act(ids[p[0]+p[1]*256+p[2]*65536])}
 const softBuffer=document.createElement('canvas'),softCtx=softBuffer.getContext('2d');let softIDs,sw=0,shh=0;
 function softDraw(w,h,night){let W=el.clientWidth,H=el.clientHeight,ratio=Math.min(1,920/W,640/H);sw=Math.max(1,Math.round(W*ratio));shh=Math.max(1,Math.round(H*ratio));if(softBuffer.width!==sw||softBuffer.height!==shh){softBuffer.width=sw;softBuffer.height=shh}let im=softCtx.createImageData(sw,shh),pix=new Uint32Array(im.data.buffer),depth=new Float32Array(sw*shh);softIDs=new Uint32Array(sw*shh);pix.fill(night?0xff432b1b:0xff665942);let sun=norm([-.45,.85,.55]);for(let i=0;i<vertices.length;i+=39){let a=vertices.slice(i,i+13),b=vertices.slice(i+13,i+26),c=vertices.slice(i+26,i+39),points=[a,b,c].map(v=>{let p=proj(v.slice(0,3));return [p[0]*sw/W,p[1]*shh/H,1/p[2]]});if(points.some(p=>p[2]<=0))continue;let [A,B,C]=points,den=(B[1]-C[1])*(A[0]-C[0])+(C[0]-B[0])*(A[1]-C[1]);if(Math.abs(den)<.001)continue;let x0=Math.max(0,Math.floor(Math.min(A[0],B[0],C[0]))),x1=Math.min(sw-1,Math.ceil(Math.max(A[0],B[0],C[0]))),y0=Math.max(0,Math.floor(Math.min(A[1],B[1],C[1]))),y1=Math.min(shh-1,Math.ceil(Math.max(A[1],B[1],C[1])));let lam=Math.max(0,dot(a.slice(3,6),sun)),factor=.66+lam*.45+a[12]*.65,col=a.slice(6,9).map(v=>Math.min(255,Math.round(v*255*factor))),color=(0xff000000|(col[2]<<16)|(col[1]<<8)|col[0])>>>0,id=Math.round(a[9]*255)+Math.round(a[10]*255)*256+Math.round(a[11]*255)*65536;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){let u=((B[1]-C[1])*(x+.5-C[0])+(C[0]-B[0])*(y+.5-C[1]))/den,v=((C[1]-A[1])*(x+.5-C[0])+(A[0]-C[0])*(y+.5-C[1]))/den,t=1-u-v;if(u<-.00001||v<-.00001||t<-.00001)continue;let z=u*A[2]+v*B[2]+t*C[2],idx=y*sw+x;if(z>depth[idx]){depth[idx]=z;pix[idx]=color;softIDs[idx]=id}}}softCtx.putImageData(im,0,0);ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(softBuffer,0,0,w,h)}
 let geoCache={scene:'',time:0,verts:null,labs:null,dirty:true};
 let _camKey='',_lastFullDraw=0;
-function draw(now){if(now-drawTime<(gl?45:140))return;drawTime=now;let [w,h]=resize();if(!el.clientWidth)return;if(geoCache.scene!==scene||now-geoCache.time>1000){vertices=[];labels=[];if(scene==='apartment')room(now);else if(scene==='workshop')workshop(now);else market(now);geoCache={scene:scene,time:now,verts:vertices,labs:labels,dirty:true}}else{vertices=geoCache.verts;labels=geoCache.labs}
+let _ftAcc=0,_ftN=0;
+function draw(now){if(now-drawTime<(gl?33:140))return;const _t0=performance.now();drawTime=now;let [w,h]=resize();if(!el.clientWidth)return;let _sig=scene+'|'+(env().day?1:0)+(env().lamp?1:0)+'|'+S.plants.map(p=>p.alive?Math.round(p.growth*20)+':'+Math.round(p.health/10)+':'+Math.round(p.moist/10):'x').join(',')+'|'+Math.round(S.tank/250)+'|'+(S.hardware.wifi?1:0)+'|'+camera3.wires+'|'+camera3.labels+'|'+(typeof selected!=='undefined'?selected:'');
+if(geoCache.sig!==_sig&&now-geoCache.time>250){vertices=[];labels=[];if(scene==='apartment')room(now);else if(scene==='workshop')workshop(now);else market(now);geoCache={scene:scene,sig:_sig,time:now,verts:vertices,labs:labels,dirty:true}}else{vertices=geoCache.verts;labels=geoCache.labs}
  const _ck=camera3.yaw.toFixed(3)+'|'+camera3.pitch.toFixed(3)+'|'+camera3.zoom.toFixed(3)+'|'+camera3.panX+'|'+camera3.panY+'|'+scene;
  const _anim=_ck!==_camKey||geoCache.dirty||pulses.length>0;
  if(gl&&!_anim&&now-_lastFullDraw<250)return; /* static scene: 4fps is plenty, audio keeps the thread */
- _camKey=_ck;_lastFullDraw=now;let yaw=camera3.yaw,pitch=camera3.pitch,dist=Math.max(15.5,16.7/(w/h))/camera3.zoom,at=[camera3.panX*.01,2.10-camera3.panY*.01,-.55],eye=add(at,[Math.sin(yaw)*dist*Math.cos(pitch),Math.sin(pitch)*dist,Math.cos(yaw)*dist*Math.cos(pitch)]);lastVP=matMul(perspective(w/h),view(eye,at));let night=scene==='apartment'&&!env().day;if(gl){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(night?.10:.23,night?.17:.33,night?.26:.39,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(geoCache.dirty){gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);geoCache.dirty=false}gl.uniformMatrix4fv(un.vp,false,lastVP);gl.uniform3fv(un.eye,eye);gl.uniform3f(un.sun,-.45,.85,.55);gl.uniform1f(un.daylight,night?.2:1);gl.uniform1f(un.picking,0);gl.drawArrays(gl.TRIANGLES,0,vertices.length/13);}else softDraw(w,h,night);refreshLabels();const _st=blocked()?'PUMP · LOCKED':pulses.some(p=>now-p.start<1500)?'PUMP · IRRIGATING':'PUMP · STANDBY';const _se=$w('sceneStatus');if(_se&&_se.textContent!==_st)_se.textContent=_st;pulses=pulses.filter(p=>now-p.start<1700);}
+ _camKey=_ck;_lastFullDraw=now;let yaw=camera3.yaw,pitch=camera3.pitch,dist=Math.max(15.5,16.7/(w/h))/camera3.zoom,at=[camera3.panX*.01,2.10-camera3.panY*.01,-.55],eye=add(at,[Math.sin(yaw)*dist*Math.cos(pitch),Math.sin(pitch)*dist,Math.cos(yaw)*dist*Math.cos(pitch)]);lastVP=matMul(perspective(w/h),view(eye,at));let night=scene==='apartment'&&!env().day;if(gl){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(night?.10:.23,night?.17:.33,night?.26:.39,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.bindBuffer(gl.ARRAY_BUFFER,buf);if(geoCache.dirty){if(!geoCache.f32)geoCache.f32=new Float32Array(vertices);gl.bufferData(gl.ARRAY_BUFFER,geoCache.f32,gl.DYNAMIC_DRAW);geoCache.dirty=false}gl.uniformMatrix4fv(un.vp,false,lastVP);gl.uniform3fv(un.eye,eye);gl.uniform3f(un.sun,-.45,.85,.55);gl.uniform1f(un.daylight,night?.2:1);gl.uniform1f(un.picking,0);gl.drawArrays(gl.TRIANGLES,0,vertices.length/13);}else softDraw(w,h,night);refreshLabels();const _st=blocked()?'PUMP · LOCKED':pulses.some(p=>now-p.start<1500)?'PUMP · IRRIGATING':'PUMP · STANDBY';const _se=$w('sceneStatus');if(_se&&_se.textContent!==_st)_se.textContent=_st;pulses=pulses.filter(p=>now-p.start<1700);const _ft=performance.now()-_t0;_ftAcc+=_ft;_ftN++;if(_ftN>=30){const avg=_ftAcc/_ftN;_ftAcc=0;_ftN=0;window.__frameMs=avg;if(avg>20&&(window.__dprCap||1.25)>0.85){window.__dprCap=Math.max(0.85,(window.__dprCap||1.25)-0.2)}else if(avg<9&&(window.__dprCap||1.25)<1.25){window.__dprCap=Math.min(1.25,(window.__dprCap||1.25)+0.2)}}}
 // Keep the existing simulation's frame loop and replace only its renderer.
 drawGarden=draw;el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY]);if(touches.size===1)moved=false;if(touches.size===2){pinch=Math.hypot(...sub(...[...touches.values()]));moved=true}});el.addEventListener('pointermove',e=>{let a=touches.get(e.pointerId);if(!a)return;let dx=e.clientX-a[0],dy=e.clientY-a[1];touches.set(e.pointerId,[e.clientX,e.clientY]);if(touches.size===2){let n=Math.hypot(...sub(...[...touches.values()]));camera3.zoom=clamp(camera3.zoom*n/Math.max(1,pinch),.65,2);pinch=n;moved=true}else if(Math.abs(dx)+Math.abs(dy)>1){moved=true;if(e.shiftKey||e.buttons===2){camera3.panX-=dx;camera3.panY+=dy}else{camera3.yaw=clamp(camera3.yaw-dx*.006,-.92,.92);camera3.pitch=clamp(camera3.pitch+dy*.005,.08,.82)}}});el.addEventListener('pointerup',e=>{if(!moved&&touches.size===1){let r=el.getBoundingClientRect();pick(e.clientX-r.left,e.clientY-r.top)}touches.delete(e.pointerId)});el.addEventListener('pointercancel',e=>touches.delete(e.pointerId));el.addEventListener('contextmenu',e=>e.preventDefault());el.addEventListener('wheel',e=>{e.preventDefault();camera3.zoom=clamp(camera3.zoom*Math.exp(-e.deltaY*.001),.65,2)},{passive:false});el.addEventListener('webglcontextlost',e=>{e.preventDefault();infoText('WebGL context lost. Reload to restore the 3D world.')});document.addEventListener('fullscreenchange',()=>wrap.classList.toggle('world-full',!!document.fullscreenElement));$w('gamehint').textContent='DRAG TO ORBIT · SCROLL / PINCH TO ZOOM · TAP OBJECTS TO INTERACT';switchScene('apartment');const habitat=document.querySelector('.habitat'),campaign=$w('campaign');if(campaign&&habitat)campaign.before(habitat);document.querySelector('.habitat h2').textContent='CETI World · live 3D habitat';window.__cetiWorld={get scene(){return scene},switchScene,act,get triangles(){return vertices.length/39},get renderer(){return gl?gl.getParameter(gl.VERSION):'Software 3D depth-buffer fallback (WebGL unavailable)'}};
-};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{try{__init()}catch(e){window.__worldErr=e.message}});else{try{__init()}catch(e){window.__worldErr=e.message}}})();
+})();
 </script>
+
 
 
 <section id="proof-of-work" style="max-width:1100px;margin:28px auto;padding:22px;border:1px solid #29434b;background:#101e26;color:#dceef2;font-family:ui-monospace,Menlo,Consolas,monospace;border-radius:10px">
