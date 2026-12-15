@@ -14,6 +14,10 @@ its earnings in Bitcoin, and buys its own upgrades.
 
 - Live simulation: https://ceti.darknet.ca/plantlab/
 - Part of the CETI project: https://ceti.darknet.ca/ · https://darknet.ca/
+- Sibling chamber: [Jero Terminal](https://github.com/virtuehearts/jero-terminal)
+  ([play](https://ceti.darknet.ca/jero-terminal/)) — the same regula_core
+  node identity and signed ledger, in a terminal RPG. An identity.dat or
+  chain exported here verifies there.
 
 ## Run it locally (Python, 30 seconds)
 
