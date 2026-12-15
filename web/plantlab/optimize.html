@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROOF OF WORK // SIM-TO-REAL BUILD — How we made it small, and fast</title>
+<meta name="description" content="Measured optimization proof for the CETI plantlab greenhouse: L3Enc-style audio, single-file page, Jacobian signing, 64-block chain window, signature-cached 3D, audio-clock scheduling. Live benchmarks on your device.">
+<style>
+:root{--bg:#020608;--panel:#07141a;--line:#17303a;--ink:#e8f6f0;--dim:#8ba6ae;--grn:#39ff14;--cyn:#71f5e6;--gold:#ffd76a}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;margin:0}
+main{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+.eyebrow{font:700 11px ui-monospace,monospace;letter-spacing:.16em;color:var(--cyn)}
+h1{font-size:30px;line-height:1.2;margin:8px 0 6px}h2{font-size:21px;margin:34px 0 8px;color:var(--cyn)}
+.sub{color:var(--dim);max-width:62ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font:700 11px ui-monospace,monospace;letter-spacing:.1em;color:var(--dim)}
+.num{font-family:ui-monospace,monospace;color:var(--gold);white-space:nowrap}
+.win{color:var(--grn);font-weight:700}
+button{background:#0d2013;border:1px solid var(--grn);color:#a7e77b;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
+button:hover{background:#12301c}
+.mono{font-family:ui-monospace,monospace;font-size:13px;color:var(--dim)}
+.result{font-family:ui-monospace,monospace;font-size:14px;color:var(--gold);margin-top:8px;min-height:20px}
+a{color:var(--cyn)}
+.hero-num{display:flex;gap:14px;flex-wrap:wrap;margin:16px 0}
+.hero-num div{flex:1 1 160px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.hero-num b{display:block;font-size:24px;color:var(--grn);font-family:ui-monospace,monospace}
+.hero-num span{font-size:12px;color:var(--dim)}
+audio{width:100%;margin:6px 0}
+footer{color:var(--dim);font-size:13px;margin-top:40px;border-top:1px solid var(--line);padding-top:14px}
+</style></head><body><main>
+<div class="eyebrow">CETI // PLANTLAB · PROOF OF WORK // SIM-TO-REAL BUILD</div>
+<h1>How we made it small — and fast</h1>
+<p class="sub">Every optimization in the greenhouse was done the way our L3Enc compression work was done: pick settings for the actual content, measure both sides, and keep the smaller or faster one only when the ear, the eye, or the frame clock can't tell the difference. Numbers below are measured, and the benchmarks at the bottom run live on your device.</p>
+
+<div class="hero-num">
+<div><b>458,535 B</b><span>whole game over the wire (gzipped single file)</span></div>
+<div><b>967,275 B</b><span>39 voice clips, 40 kbps mono 32 kHz</span></div>
+<div><b>3.4 ms</b><span>per chain signature (was 44.9 ms)</span></div>
+<div><b>64 blocks</b><span>chain kept in memory, behind a checkpoint</span></div>
+</div>
+
+<h2>1 · Audio — spend bits where ears notice</h2>
+<div class="card">
+<p>Speech is mono. Music is not. The L3Enc study (written in reply to Dave Plummer's L3Enc history) compared a custom encode against the standard one for the same 30 seconds of audio:</p>
+<table><tr><th>Encode</th><th>Size</th><th>Note</th></tr>
+<tr><td>WAV (uncompressed)</td><td class="num">5,292,580 B</td><td>every sample, no shortcuts</td></tr>
+<tr><td>Standard MP3 · 128 kbps joint stereo · 44.1 kHz</td><td class="num">481,630 B</td><td>the default everyone ships</td></tr>
+<tr><td>Custom MP3 · 56 kbps joint stereo · 32 kHz</td><td class="num">211,232 B</td><td><span class="win">56.1% smaller</span> — joint stereo stores the shared signal once</td></tr></table>
+<p>Mya's voice is speech, so the greenhouse goes further: <b>40 kbps mono, 32 kHz</b>. Hear the same greeting both ways:</p>
+<table><tr><th>Clip</th><th>Size</th><th>Listen</th></tr>
+<tr><td>Greeting · 96 kbps (old)</td><td class="num">117,261 B</td><td><audio controls preload="none" src="optimize-assets/greeting-96k.mp3"></audio></td></tr>
+<tr><td>Greeting · 40 kbps mono (shipped)</td><td class="num">48,825 B</td><td><audio controls preload="none" src="audio/greeting.mp3"></audio></td></tr></table>
+<p class="mono">Whole library: 25 clips at 96 kbps = 1,394,181 B → 39 clips at 40 kbps = 967,275 B. Fourteen more clips, 31% smaller, and each one starts instantly on a phone connection.</p>
+</div>
+
+<h2>2 · The page — one file, half a megabyte</h2>
+<div class="card">
+<table><tr><th>Form</th><th>Size</th><th>Note</th></tr>
+<tr><td>plantlab index.html (raw)</td><td class="num">747,960 B</td><td>game + 3D engine + chain + soundfont bank + storyteller</td></tr>
+<tr><td>gzipped over the wire</td><td class="num">458,535 B</td><td>DEFLATE: repeated text becomes references</td></tr></table>
+<p>One file means one request, no bundler, no framework runtime. The CETI-GM soundfont bank (5.38 MB of samples in 8 MB of simulated EMU8000 RAM) is <b>generated PCM</b> built in your browser at boot — the samples are code, not downloads.</p>
+</div>
+
+<h2>3 · Crypto — sign everything, stall nothing</h2>
+<div class="card">
+<p>Every watering, sale, and story choice signs a secp256k1 block. The first implementation used textbook affine point math — a modular inverse per point addition:</p>
+<table><tr><th>Method</th><th>Per signature</th><th>Note</th></tr>
+<tr><td>Affine arithmetic</td><td class="num">44.9 ms</td><td>a visible hitch on every log line</td></tr>
+<tr><td>Jacobian + fixed-base table</td><td class="num">3.4 ms</td><td><span class="win">13× faster</span>, byte-compatible with ceti-node</td></tr></table>
+<p>Commits also sign in 6 ms slices on a queue, so the frame never waits on the chain. Run it on your device:</p>
+<button id="benchSign">Benchmark signing on this device</button>
+<div class="result" id="benchSignOut"></div>
+</div>
+
+<h2>4 · Memory — the 64-block window</h2>
+<div class="card">
+<p>A greenhouse left running for weeks must not grow without bound. The browser keeps only the <b>last 64 blocks</b> behind a signed checkpoint (height + hash); older blocks fold into the checkpoint and verification starts there.</p>
+<table><tr><th>State</th><th>Stored</th><th>Note</th></tr>
+<tr><td>Unbounded chain</td><td class="num">grows forever</td><td>every block re-serialized on every save</td></tr>
+<tr><td>64-block window @ height 211</td><td class="num">30,132 B</td><td>flat, however long the garden runs</td></tr></table>
+<button id="benchChain">Read the live chain window</button>
+<div class="result" id="benchChainOut"></div>
+</div>
+
+<h2>5 · 3D — rebuild only what changed</h2>
+<div class="card">
+<table><tr><th>Technique</th><th>Effect</th></tr>
+<tr><td>State-signature geometry cache</td><td>vertices rebuild only when the visible state changes — a still greenhouse rebuilds nothing</td></tr>
+<tr><td>Typed-array buffer cache</td><td>GPU upload reuses one Float32Array, no per-frame allocation</td></tr>
+<tr><td>Static-scene draw skipping</td><td>unchanged camera → 4 fps instead of 30</td></tr>
+<tr><td>Adaptive pixel ratio</td><td>1.25 → 0.85 in steps from measured frame time; slower GPUs trade invisible resolution for smoothness</td></tr>
+<tr><td>Frame budget</td><td>sim loop capped at 10 ticks / 7 ms per frame</td></tr></table>
+<p class="mono">Backface culling was tried and rejected — screenshot proof showed this engine's winding eats geometry. Measured wins only.</p>
+<button id="benchFrame">Read live frame time</button>
+<div class="result" id="benchFrameOut"></div>
+</div>
+
+<h2>6 · Sound — scheduled on the audio clock</h2>
+<div class="card">
+<p>Notes are scheduled <b>1.4 s ahead on the audio clock</b> instead of wall-clock timers, the context runs with a playback latency hint (large hardware buffer), and the EMU8000 layer caps at 24 voices. A late-event counter watches every scheduled note:</p>
+<button id="benchAudio">Read the scheduler counter</button>
+<div class="result" id="benchAudioOut"></div>
+<p class="mono">Target: zero late events while sim, chain, and 3D share one phone CPU.</p>
+</div>
+
+<h2>7 · The Pixel 7 Pro budget</h2>
+<div class="card">
+<table><tr><th>Budget line</th><th>Measured</th></tr>
+<tr><td>First load (gzipped)</td><td class="num">458,535 B</td></tr>
+<tr><td>Voice library (39 clips)</td><td class="num">967,275 B</td></tr>
+<tr><td>Chain storage (steady state)</td><td class="num">~30 KB</td></tr>
+<tr><td>Average 3D draw (headless test)</td><td class="num">4.4 ms</td></tr>
+<tr><td>Boot intro</td><td class="num">8 s minimum, sound preloads during it</td></tr>
+<tr><td>Network after first load</td><td class="num">none (optional one-time model download)</td></tr></table>
+<p>Nothing streams, nothing phones home. After the optional one-time model download, the whole greenhouse runs offline on the device in your pocket. That is the sim-to-real point: the discipline that keeps a phone smooth is what will keep an ESP32 and a jug of water honest.</p>
+</div>
+
+<footer>
+<p><a href="./">← Back to the greenhouse</a> · <a href="https://github.com/virtuehearts/ceti-homelab">ceti-homelab on GitHub</a> · <a href="https://ceti.darknet.ca/">ceti.darknet.ca</a></p>
+<p>PROOF OF WORK // SIM-TO-REAL BUILD — Mission CETI: Keeping Jero's Plants Alive. Benchmarks load the live greenhouse in a hidden frame and read its real counters.</p>
+</footer>
+</main>
+<iframe id="sim" src="./" style="position:absolute;width:320px;height:200px;opacity:0;pointer-events:none;left:-400px;top:0" title="plantlab benchmark frame"></iframe>
+<script>
+const $=id=>document.getElementById(id);
+function simWin(){try{return $('sim').contentWindow}catch(e){return null}}
+function waitSim(check,cb,tries){tries=tries||0;const w=simWin();if(w&&check(w)){cb(w);return}if(tries>40){cb(null);return}setTimeout(()=>waitSim(check,cb,tries+1),500)}
+$('benchSign').onclick=()=>{$('benchSignOut').textContent='loading the greenhouse…';waitSim(w=>w.__regula&&w.__regula.ecdsaSign,w=>{if(!w){$('benchSignOut').textContent='benchmark frame unavailable';return}const R=w.__regula;const secret=R.unhex('0000000000000000000000000000000000000000000000000000000000000001');const enc=new TextEncoder();const t0=performance.now();let sig=null;for(let i=0;i<20;i++){sig=R.ecdsaSign(secret,R.sha256d(enc.encode('test'+i)))}const ms=(performance.now()-t0)/20;$('benchSignOut').textContent='avg '+ms.toFixed(2)+' ms per signature over 20 signs on this device · sample sig '+R.hex(sig).slice(0,24)+'…'})};
+$('benchChain').onclick=()=>{$('benchChainOut').textContent='loading…';waitSim(w=>w.__chain,w=>{if(!w){$('benchChainOut').textContent='benchmark frame unavailable';return}const c=w.__chain;$('benchChainOut').textContent='height '+c.height()+' · window '+c.blocks.length+' blocks · checkpoint #'+c.base.height+' · verify '+(c.verify().ok?'OK':'FAIL')})};
+$('benchFrame').onclick=()=>{$('benchFrameOut').textContent='loading…';waitSim(w=>w.__cetiWorld,w=>{if(!w){$('benchFrameOut').textContent='benchmark frame unavailable';return}setTimeout(()=>{$('benchFrameOut').textContent='avg draw '+(w.__frameMs?w.__frameMs.toFixed(2)+' ms':'measuring…')+' · pixel-ratio cap '+(w.__dprCap||1.25)+' · triangles '+w.__cetiWorld.triangles+' · renderer '+w.__cetiWorld.renderer},2500)})};
+$('benchAudio').onclick=()=>{$('benchAudioOut').textContent='loading…';waitSim(w=>w.__MUSIC&&w.__MUSIC.stats,w=>{if(!w){$('benchAudioOut').textContent='benchmark frame unavailable';return}const s=w.__MUSIC.stats;$('benchAudioOut').textContent='scheduler ticks '+s.ticks+' · late events '+s.late+' · mood '+(w.__MUSIC.moodName?w.__MUSIC.moodName():'—')})};
+</script>
+</body></html>

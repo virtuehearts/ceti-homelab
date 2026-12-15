@@ -123,7 +123,7 @@ custodian runs the same policy. Her decisions stream into the laptop
 console, and the story panel always names your next step so you
 never have to guess what the game wants.
 
-**Voice.** Mya-03 (a cloned voice rendered with PocketTTS) speaks
+**Voice and storyteller.** Mya-03 (a cloned voice rendered with PocketTTS) speaks
 the moments that matter: first-run greeting, "the reservoir is low",
 per-herb harvest calls, sales, weekly reports — and she *guides* you:
 when a chapter unlocks she announces it by voice, and whenever your
@@ -193,6 +193,16 @@ guidance aloud as it changes, and the journal exports as JSON. The
 story is the game: there is no free-play exit — the panel stays with
 you from first seed to sovereign node.
 
+**Visual-novel storyteller.** Mya narrates on screen, RenPy-style:
+a dialogue box over the 3D habitat with her portrait, a name plate,
+typewriter text, and tap-to-advance scenes. Chapter unlocks arrive
+as full scenes with her voice and VN choice buttons; between
+chapters she narrates the greenhouse — new days, weather shifts,
+harvests, sales. When the local Qwen model is loaded, it writes
+her narration from live telemetry; when it is not, templated
+storyteller lines carry the scenes. Every narration is sealed on
+the chain.
+
 **Bitcoin treasury and upgrades.** At payback, Mya proposes the
 split: store 50% of earnings in Bitcoin for future CETI projects,
 and put the rest in an upgrade fund. Approve it with one tap and
@@ -261,6 +271,11 @@ python3 -m pytest ceti_controller/   # or: python3 -m unittest discover ceti_con
 
 
 ## Proof of work // sim-to-real build
+
+The full measured proof lives on its own page — **[How we made it
+small, and fast](https://ceti.darknet.ca/plantlab/optimize.html)**
+— with A/B audio you can hear and benchmarks that run live on your
+device.
 
 Everything in this sim is built the way the hardware will be: small,
 measured, and honest about its numbers. The optimization pass below

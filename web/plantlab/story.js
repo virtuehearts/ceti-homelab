@@ -49,7 +49,8 @@ function nextStep(){
  if(next)return 'NEXT STEP · '+next.hint;
  const open=CH.find(c=>!done[c.id]&&unlocked(c));
  if(open)return 'NEXT STEP · Chapter '+open.n+' “'+open.title+'” is open — pick a choice above.';
- return 'NEXT STEP · All chapters complete. Keep growing: sell, upgrade, expand the treasury — the node is yours.';
+ if(CH.every(c=>done[c.id]))return 'NEXT STEP · All chapters complete. Keep growing: sell, upgrade, expand the treasury — the node is yours.';
+ return 'NEXT STEP · Keep the greenhouse thriving — the next chapter opens when its moment arrives.';
 }
 
 const GUIDE={
@@ -159,5 +160,12 @@ function buildStory(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',buildStory);else buildStory();
 window.__story={chapters:CH,done:()=>done};
+window.__storyUnlocked=()=>CH.filter(unlocked).map(c=>c.id);
+window.__storyChoose=(cid,idx)=>{const c=CH.find(x=>x.id===cid);if(!c||done[cid])return '';let r='';try{r=c.choices[idx].fn()||''}catch(e){}done[cid]=true;try{localStorage.setItem('ceti-plantlab-story',JSON.stringify(done))}catch(e){}if(window.__chainCommit)__chainCommit({kind:'story_chapter',chapter:cid});renderStory();return r};
+window.__storyReset=()=>{done={};cur=0;try{localStorage.setItem('ceti-plantlab-story','{}')}catch(e){}renderStory()};
+/* new-run guard: a fresh sim (no harvests, early hours) must not inherit a finished story */
+try{if(S.harvests===0&&S.h<48&&CH.some(c=>c.id!=='boot'&&done[c.id]&&!unlocked(c))){done={};cur=0;localStorage.setItem('ceti-plantlab-story','{}');window.__storyNewRun=true;renderStory()}}catch(e){}
+/* sim reset restarts the story too */
+if(window.reset&&!window.__storyResetWrapped){window.__storyResetWrapped=true;const _r=window.reset;window.reset=function(){_r();window.__storyReset()}}
 })();
 </script>
