@@ -49,16 +49,66 @@ function nextStep(){
  if(next)return 'NEXT STEP · '+next.hint;
  const open=CH.find(c=>!done[c.id]&&unlocked(c));
  if(open)return 'NEXT STEP · Chapter '+open.n+' “'+open.title+'” is open — pick a choice above.';
- return 'NEXT STEP · All chapters complete. Free play: grow, sell, upgrade, expand the treasury.';
+ return 'NEXT STEP · All chapters complete. Keep growing: sell, upgrade, expand the treasury — the node is yours.';
+}
+
+const GUIDE={
+ name:{clip:'greeting',line:'Before we begin, sysop — tap my message and set your name in the terminal.'},
+ refill:{clip:'refill',line:'The reservoir is running low. Tap the green refill button when you are ready.'},
+ harvest:{clip:'guide_harvest',line:'A herb is ready. Tap the green harvest button and I will pick it at peak health.'},
+ sell:{clip:'guide_sell',line:'We have herbs in storage. List ten grams in the marketplace and a buyer will come.'},
+ quiet:{clip:'guide_quiet',line:'Demand is quiet today. A small price cut, or a little ad budget, can wake it up.'},
+ ads:{clip:'guide_ads',line:'Sales are flowing. A small weekly ad budget would grow our following even faster.'},
+ reputation:{clip:'guide_reputation',line:'Our reputation needs care. Healthy plants and peak harvests will bring buyers back.'},
+ listing:{clip:'guide_listing',line:'A listing is live. Buyers arrive with followers, reputation, and good weather. Keep the racks thriving.'},
+ payback:{clip:'guide_payback',line:'We have paid back the build cost. Accept my proposal and half our earnings go to Bitcoin.'},
+ upgrade:{clip:'guide_upgrade',line:'The upgrade fund is ready. Choose an upgrade and the greenhouse grows stronger.'},
+ chapter:{clip:'guide_chapter',line:'A new chapter is open. Pick a choice in the Winter Protocol panel and we move forward together.'},
+ complete:{clip:'guide_complete',line:'All chapters complete. The node is yours, sysop. Keep growing, selling, and expanding the treasury.'}
+};
+window.__guideLog=[];
+let _guideKey='',_guideAt=0;
+function guideKey(){
+ try{
+  if(!localStorage.getItem('ceti-plantlab-sysop'))return 'name';
+  if(S.tank<800)return 'refill';
+  const ready=S.plants.findIndex(pl=>pl.alive&&pl.growth>=.73&&pl.health>=40);
+  if(ready>=0)return 'harvest';
+  const inv=S.plants.map((pl,i)=>({i,g:pl.stored||0})).filter(x=>x.g>=10);
+  const listed=window.__mkt&&__mkt.listings&&__mkt.listings.length>0;
+  if(inv.length&&!listed)return 'sell';
+  const mk=window.__market?window.__market():null;
+  if(mk&&mk.buyersToday===0&&mk.price>4)return 'quiet';
+  if(mk&&window.__mkt&&__mkt.sales>0&&mk.adWeekly===0&&!mk.manageAds)return 'ads';
+  if(mk&&mk.reputation<45)return 'reputation';
+  if(listed)return 'listing';
+  if(window.__econ&&__econ.paybackDay>0&&!__econ.split)return 'payback';
+  if(window.__econ&&__econ.fund>=25)return 'upgrade';
+  const open=CH.find(c=>!done[c.id]&&unlocked(c));
+  if(open)return 'chapter';
+  return 'complete';
+ }catch(e){return ''}
+}
+function maybeGuide(){
+ const k=guideKey();if(!k)return;
+ const now=Date.now();
+ if(k===_guideKey)return;
+ if(now-_guideAt<25000)return;
+ _guideKey=k;_guideAt=now;
+ const g=GUIDE[k];if(!g)return;
+ window.__guideLog.push({key:k,clip:g.clip,at:now});
+ if(window.__say)__say(g.line);
+ if(window.__playLine)__playLine(g.clip);
 }
 let announced={};
 function checkUnlocks(){
  CH.forEach((c,i)=>{if(unlocked(c)&&!announced[c.id]){announced[c.id]=true;
-  if(i>0&&!done[c.id]){cur=i;if(window.__say)__say('Chapter '+c.n+' unlocked: '+c.title+'. '+c.text);
+  if(i>0&&!done[c.id]){cur=i;if(window.__say)__say('Chapter '+c.n+' unlocked: '+c.title+'. '+c.text);if(window.__playLine)__playLine('chapter'+parseInt(c.n,10));window.__guideLog.push({key:'chapter'+parseInt(c.n,10),clip:'chapter'+parseInt(c.n,10),at:Date.now()});
    if(window.__chainCommit)__chainCommit({kind:'story_unlock',chapter:c.id});}}});
 }
 function renderStory(){
  const el=$id('storyBody');if(!el)return;
+ try{maybeGuide()}catch(e){}
  const tabs=$id('storyTabs');tabs.innerHTML='';
  CH.forEach((c,i)=>{
   const b=document.createElement('button');b.style.cssText='font-size:11px;padding:5px 9px';
@@ -95,16 +145,15 @@ function buildStory(){
   +'<div style="padding:12px 14px"><div id="storyTabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>'
   +'<div id="storyBody"></div>'
   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
-  +'<button id="storyJournal">Journal</button><button id="storyExport">Export journal</button><button id="storyFree">Free play</button></div>'
+  +'<button id="storyJournal">Journal</button><button id="storyExport">Export journal</button></div>'
   +'<div style="font:11px ui-monospace,monospace;color:#8ba6ae;margin-top:8px">OPERATOR OBJECTIVES · grow → harvest → sell → payback → treasury → sovereign node</div></div>';
  const habitat=document.querySelector('.habitat');
  if(habitat)habitat.after(sec);else document.querySelector('main').appendChild(sec);
  $id('storyJournal').onclick=()=>{const l=$id('log');if(l)l.scrollIntoView({behavior:'smooth'})};
  $id('storyExport').onclick=()=>{
-  const data={exported:new Date().toISOString(),story:done,chain:window.__chain?__chain.blocks:[],log:($id('log')||{}).textContent||''};
+  const data={exported:new Date().toISOString(),story:done,chain:window.__chain?{checkpoint:__chain.base,height:__chain.height(),blocks:__chain.blocks}:null,log:($id('log')||{}).textContent||''};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='ceti-winter-protocol-journal.json';a.click();
  };
- $id('storyFree').onclick=()=>{sec.style.display='none';if(window.__say)__say('Free play. The story waits whenever you want it back — refresh to reopen the Winter Protocol.')};
  renderStory();
  setInterval(()=>{try{checkUnlocks();renderStory()}catch(e){}},4000);
 }

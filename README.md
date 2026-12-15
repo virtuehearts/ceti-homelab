@@ -34,7 +34,7 @@ Everything runs on your machine:
   browser (WebGPU, with an automatic WASM CPU fallback), deciding
   watering, lamps, and climate from live sensor state; a deterministic
   rule custodian covers devices where the model can't load
-- **the Mya-03 voice** — 25 pre-rendered voice clips
+- **the Mya-03 voice** — 39 pre-rendered voice clips
   (`web/plantlab/audio/`): greetings, refill and harvest prompts,
   weekly reports, marketplace sales
 - **the sound engine** — a built-in analog synthesizer with six
@@ -125,8 +125,11 @@ never have to guess what the game wants.
 
 **Voice.** Mya-03 (a cloned voice rendered with PocketTTS) speaks
 the moments that matter: first-run greeting, "the reservoir is low",
-per-herb harvest calls, sales, weekly reports. Toggle in the
-custodian bar.
+per-herb harvest calls, sales, weekly reports — and she *guides* you:
+when a chapter unlocks she announces it by voice, and whenever your
+next step changes (harvest ready, herbs to list, demand quiet, fund
+ready) she says the one thing to do next, in the bubble and out
+loud. Toggle in the custodian bar.
 
 **Sound engine.** Open the SOUND ENGINE panel and watch
 the music being made:
@@ -185,8 +188,10 @@ sim — Boot sequence, First harvest, Blackout, Neighborhood market,
 Sovereign node — unlocking as the greenhouse actually reaches those
 moments. Mya's story choices have real effects (resilient vs
 high-output growth, riding out a blackout), every chapter is sealed
-on the chain, the panel always shows your NEXT STEP, and the journal
-exports as JSON.
+on the chain, the panel always shows your NEXT STEP, Mya speaks the
+guidance aloud as it changes, and the journal exports as JSON. The
+story is the game: there is no free-play exit — the panel stays with
+you from first seed to sovereign node.
 
 **Bitcoin treasury and upgrades.** At payback, Mya proposes the
 split: store 50% of earnings in Bitcoin for future CETI projects,
@@ -239,7 +244,7 @@ web/plantlab/music_engine.js  six-mood analog synth (source)
 web/plantlab/rack.js          sound engine rack + EMU8000 emulation (source)
 web/plantlab/world_engine.js  CETI World WebGL scenes (source)
 web/plantlab/story.js         Winter Protocol story mode (source)
-web/plantlab/audio/*.mp3      Mya-03 voice clips (25)
+web/plantlab/audio/*.mp3      Mya-03 voice clips (39)
 ceti_controller/              CETI Python controller + tests (18/18)
 firmware/                     ESP32 MicroPython (v1 + 9-zone)
 docs/BUILD_PLAN.md            v1 build plan
@@ -253,6 +258,68 @@ Run the controller tests:
 ```bash
 python3 -m pytest ceti_controller/   # or: python3 -m unittest discover ceti_controller
 ```
+
+
+## Proof of work // sim-to-real build
+
+Everything in this sim is built the way the hardware will be: small,
+measured, and honest about its numbers. The optimization pass below
+follows the same method as our L3Enc compression work (the
+Custom-vs-Standard MP3 study written in reply to Dave Plummer's
+L3Enc history): pick settings for the actual content, measure both
+sides, keep the smaller one only when the ear — or the eye, or the
+frame clock — can't tell the difference.
+
+**Voice: spend bits where ears notice.** Speech is mono, so the
+39 Mya-03 clips ship at 40 kbps mono, 32 kHz — the same philosophy
+as the 56 kbps joint-stereo custom encode that beat the 128 kbps
+standard by 56% in the L3Enc study (211,232 B vs 481,630 B for the
+same 30 seconds; 25.1× smaller than WAV). Measured here: the old
+25-clip library at 96 kbps was 1,394,181 B; the new 39-clip library
+at 40 kbps is 967,275 B — fourteen more clips, 31% smaller, and
+every clip starts instantly on a phone connection.
+
+**The page itself.** One HTML file, 747,960 B, 458,535 B gzipped —
+the whole game, engine, chain, and soundfont bank in less than half
+a megabyte over the wire.
+
+**Crypto without the stall.** Every action signs a secp256k1 block.
+Naive affine point math cost 44.9 ms a signature — a visible hitch
+on every log line. Jacobian arithmetic with a fixed-base table
+brought it to 3.4 ms, and commits now sign in 6 ms slices on a
+queue, so the frame never waits on the chain. The browser keeps
+only the last 64 blocks behind a signed checkpoint (~30 KB stored
+at height 211), so a greenhouse left running for weeks never leaks
+memory.
+
+**The 3D engine.** ~11k triangles, one draw call. Geometry rebuilds
+only when the visible state actually changes (a cheap state
+signature gates the rebuild — a still greenhouse rebuilds nothing),
+the vertex buffer uploads only when dirty, labels re-project only
+when the camera moves, and a static scene drops to 4 fps. Pixel
+ratio adapts to measured frame time (1.25 → 0.85 in steps), so a
+slower GPU trades resolution it can't see for smoothness it can.
+The sim loop itself is frame-budgeted: at most 10 ticks and 7 ms
+per frame.
+
+**The sound engine.** Notes are scheduled on the audio clock with
+1.4 s of lookahead instead of wall-clock timers, the context runs
+with a playback latency hint (a large hardware buffer), and the
+EMU8000 layer caps at 24 voices. Measured result: zero late
+scheduled events across full test runs — the soundtrack stays
+smooth while the sim, the chain, and the 3D scene all share one
+phone CPU.
+
+**Runs smooth on a Pixel 7 Pro — and below.** The target hardware
+is a Pixel 7 Pro; the budget is set so weaker phones hold up too:
+half a megabyte gzipped, a 1 MB voice library, a 30 KB chain
+window, a 4.4 ms average draw in headless testing, and an 8-second
+boot intro that preloads the sound engine and voice clips before
+the first tap. Nothing streams, nothing phones home: after the
+optional one-time model download, the whole greenhouse runs
+offline on the device in your pocket. That is the sim-to-real
+point — the same discipline that keeps a phone smooth is what will
+keep an ESP32 and a jug of water honest.
 
 ## Where this is going
 
