@@ -21,7 +21,13 @@
   if(g>.85&&flw){px(x+1,gy-sh-9,4,4,'#ffd76a');px(x+2,gy-sh-8,2,2,'#ff9d5c')}
  }
  function frame(now){
-  var t=(now-t0)/1000;var p=Math.min(1,0.22+t/2.6);
+  var t=(now-t0)/1000;
+  var ms=0;var mEl=document.querySelector('main');
+  if(mEl&&mEl.classList.contains('fouc-ready'))ms=.3;
+  if(document.getElementById('worldGPU'))ms=Math.max(ms,.55);
+  if(window.__MUSIC&&window.__MUSIC.ctx)ms=Math.max(ms,.75);
+  if(window.__rack&&window.__rack.ready)ms=Math.max(ms,.92);
+  var p=Math.min(1,Math.max(0.22+t/7.2,ms));
   c.fillStyle='#020608';c.fillRect(0,0,W,H);
   for(var s=0;s<stars.length;s++){var st=stars[s];if(((t*2+st[2]*6)|0)%3!==0)px(st[0],st[1],1,1,'#3d7a8a')}
   px(206,12,11,11,'#dff2e2');px(208,14,2,2,'#a8c4ae');px(212,18,2,2,'#a8c4ae');
@@ -50,16 +56,24 @@
   if(!done)requestAnimationFrame(frame);
  }
  requestAnimationFrame(frame);
- var subs=['REGULA_CORE · WAKING THE GREENHOUSE…','LOADING 3D HABITAT…','SEALING THE CHAIN…','WAKING THE CUSTODIAN…'];
- var si=0,subEl=document.getElementById('cetiBootSub');
- var subT=setInterval(function(){si=(si+1)%subs.length;if(subEl)subEl.textContent=subs[si]},900);
- function ready(){var m=document.querySelector('main');return m&&m.classList.contains('fouc-ready')&&(document.getElementById('worldGPU')||performance.now()-t0>4200)}
+ var subEl=document.getElementById('cetiBootSub');
+ function stage(){var m=document.querySelector('main');
+  if(!m||!m.classList.contains('fouc-ready'))return 'REGULA_CORE · WAKING THE GREENHOUSE…';
+  if(!document.getElementById('worldGPU'))return 'LOADING 3D HABITAT…';
+  if(!(window.__MUSIC&&window.__MUSIC.ctx))return 'LOADING SOUND ENGINE…';
+  if(!(window.__rack&&window.__rack.ready))return 'BUILDING CETI-GM SOUNDFONT BANK…';
+  return 'WAKING THE CUSTODIAN…'}
+ var subT=setInterval(function(){if(subEl)subEl.textContent=stage()},400);
+ /* warm the voice-clip cache while the intro plays */
+ try{['greeting','refill','harvest_generic','report','morning','sysop_set'].forEach(function(n){fetch('audio/'+n+'.mp3',{priority:'low'}).catch(function(){})})}catch(e){}
+ function ready(){var m=document.querySelector('main');
+  return m&&m.classList.contains('fouc-ready')&&document.getElementById('worldGPU')&&window.__MUSIC&&window.__MUSIC.ctx&&((window.__rack&&window.__rack.ready)||performance.now()-t0>11000)}
  var iv=setInterval(function(){
-  if(performance.now()-t0>3200&&ready()){
+  if(performance.now()-t0>8000&&ready()){
    clearInterval(iv);clearInterval(subT);done=true;
    var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}
   }
  },120);
- setTimeout(function(){var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}},8000);
+ setTimeout(function(){var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}},14000);
 })();
 </script>

@@ -38,7 +38,13 @@ main{max-width:1560px;grid-template-columns:minmax(0,1.72fr) minmax(320px,1fr);a
   if(g>.85&&flw){px(x+1,gy-sh-9,4,4,'#ffd76a');px(x+2,gy-sh-8,2,2,'#ff9d5c')}
  }
  function frame(now){
-  var t=(now-t0)/1000;var p=Math.min(1,0.22+t/2.6);
+  var t=(now-t0)/1000;
+  var ms=0;var mEl=document.querySelector('main');
+  if(mEl&&mEl.classList.contains('fouc-ready'))ms=.3;
+  if(document.getElementById('worldGPU'))ms=Math.max(ms,.55);
+  if(window.__MUSIC&&window.__MUSIC.ctx)ms=Math.max(ms,.75);
+  if(window.__rack&&window.__rack.ready)ms=Math.max(ms,.92);
+  var p=Math.min(1,Math.max(0.22+t/7.2,ms));
   c.fillStyle='#020608';c.fillRect(0,0,W,H);
   for(var s=0;s<stars.length;s++){var st=stars[s];if(((t*2+st[2]*6)|0)%3!==0)px(st[0],st[1],1,1,'#3d7a8a')}
   px(206,12,11,11,'#dff2e2');px(208,14,2,2,'#a8c4ae');px(212,18,2,2,'#a8c4ae');
@@ -67,17 +73,25 @@ main{max-width:1560px;grid-template-columns:minmax(0,1.72fr) minmax(320px,1fr);a
   if(!done)requestAnimationFrame(frame);
  }
  requestAnimationFrame(frame);
- var subs=['REGULA_CORE · WAKING THE GREENHOUSE…','LOADING 3D HABITAT…','SEALING THE CHAIN…','WAKING THE CUSTODIAN…'];
- var si=0,subEl=document.getElementById('cetiBootSub');
- var subT=setInterval(function(){si=(si+1)%subs.length;if(subEl)subEl.textContent=subs[si]},900);
- function ready(){var m=document.querySelector('main');return m&&m.classList.contains('fouc-ready')&&(document.getElementById('worldGPU')||performance.now()-t0>4200)}
+ var subEl=document.getElementById('cetiBootSub');
+ function stage(){var m=document.querySelector('main');
+  if(!m||!m.classList.contains('fouc-ready'))return 'REGULA_CORE · WAKING THE GREENHOUSE…';
+  if(!document.getElementById('worldGPU'))return 'LOADING 3D HABITAT…';
+  if(!(window.__MUSIC&&window.__MUSIC.ctx))return 'LOADING SOUND ENGINE…';
+  if(!(window.__rack&&window.__rack.ready))return 'BUILDING CETI-GM SOUNDFONT BANK…';
+  return 'WAKING THE CUSTODIAN…'}
+ var subT=setInterval(function(){if(subEl)subEl.textContent=stage()},400);
+ /* warm the voice-clip cache while the intro plays */
+ try{['greeting','refill','harvest_generic','report','morning','sysop_set'].forEach(function(n){fetch('audio/'+n+'.mp3',{priority:'low'}).catch(function(){})})}catch(e){}
+ function ready(){var m=document.querySelector('main');
+  return m&&m.classList.contains('fouc-ready')&&document.getElementById('worldGPU')&&window.__MUSIC&&window.__MUSIC.ctx&&((window.__rack&&window.__rack.ready)||performance.now()-t0>11000)}
  var iv=setInterval(function(){
-  if(performance.now()-t0>3200&&ready()){
+  if(performance.now()-t0>8000&&ready()){
    clearInterval(iv);clearInterval(subT);done=true;
    var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}
   }
  },120);
- setTimeout(function(){var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}},8000);
+ setTimeout(function(){var b=document.getElementById('cetiBoot');if(b){b.style.opacity='0';setTimeout(function(){b.remove()},480)}},14000);
 })();
 </script>
 <header><div class="brand"><div class="logo">⬡</div><div><div class="eyebrow">DARKNET.CA / CETI NODE / MISSION 003</div><h1>CETI // SEAR — Herb Life 3D</h1><small>Toronto winter · 3 racks / 9 herbs · autonomous botanical life support</small></div></div><div class="status"><span class="tag"><i class="dot" id="runDot"></i><span id="runStatus">RUNNING</span></span><span class="tag" id="modeTag">RULE CONTROLLER</span><span class="tag">SIMULATION ONLY</span></div></header><main>
@@ -408,7 +422,7 @@ const stamp=()=>({sim_day:1+Math.floor((window.S?S.h:0)/24),sim_hour:window.S?S.
 let saveTimer=null;
 function saveAll(){flushCommits();try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify({v:2,base:BASE,blocks:CHAIN}))}catch(e){}}
 function saveSoon(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveAll()},1500)}
-function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:GENESIS_PREV}
+function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:BASE.hash}
 /* Commits queue and sign in short slices so bursts of log lines never starve
    the audio scheduler or the render loop. Order is preserved. */
 const commitQ=[];let commitTimer=null;
@@ -468,10 +482,10 @@ function buildPanel(){
  $id('btnLoadId').onclick=()=>$id('idFile').click();
  $id('idFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const nid=identityFromDict(JSON.parse(t));commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] identity loaded · '+ID.fingerprint);commit({kind:'identity_loaded',fingerprint:ID.fingerprint,...stamp()})}catch(err){tty('[ID] load failed · '+err.message);alert('Identity load failed: '+err.message)}})};
  $id('btnNewId').onclick=()=>{if(!confirm('Generate a NEW identity? The old key stays valid for old blocks, but new blocks will sign with the new key. Save identity.dat first if you want to keep the old one.'))return;const nid=newIdentity();commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] new identity · '+ID.fingerprint)};
- $id('btnExportChain').onclick=()=>{download('ceti-plantlab-chain.json',window.__chain.exportChain());tty('[CHAIN] exported · height '+CHAIN.length)};
+ $id('btnExportChain').onclick=()=>{download('ceti-plantlab-chain.json',window.__chain.exportChain());tty('[CHAIN] exported · height '+chainHeight()+' · last '+CHAIN.length+' blocks + checkpoint #'+BASE.height)};
  $id('btnImportChain').onclick=()=>$id('chainFile').click();
- $id('chainFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const blocks=JSON.parse(t);if(!Array.isArray(blocks))throw new Error('chain file must be a JSON array of blocks');const v=verifyChain(blocks,ID);if(!v.ok)throw new Error('chain invalid at block '+v.failed_at+': '+v.reason);if(!confirm('Replace the local chain with the imported one (height '+blocks.length+')?'))return;CHAIN=blocks;lastVerify=v;saveAll();renderChain();tty('[CHAIN] imported · height '+CHAIN.length);commit({kind:'chain_imported',height:CHAIN.length,...stamp()})}catch(err){tty('[CHAIN] import failed · '+err.message);alert('Chain import failed: '+err.message)}})};
- $id('btnVerifyChain').onclick=()=>{lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[CHAIN] verify · '+(lastVerify.ok?'OK · height '+lastVerify.height:'FAIL at '+lastVerify.failed_at+' · '+lastVerify.reason))};
+ $id('chainFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const parsed=JSON.parse(t);let blocks,base={height:0,hash:GENESIS_PREV};if(Array.isArray(parsed)){blocks=parsed}else if(parsed&&Array.isArray(parsed.blocks)){blocks=parsed.blocks;const cp=parsed.checkpoint||parsed.base;if(cp&&typeof cp.height==='number'&&typeof cp.hash==='string')base={height:cp.height,hash:cp.hash}}else throw new Error('chain file must be a block array or {checkpoint, blocks}');const v=verifyChain(blocks,ID,base.hash);if(!v.ok)throw new Error('chain invalid at block '+v.failed_at+': '+v.reason);const totalH=base.height+blocks.length;if(!confirm('Replace the local chain with the imported one (height '+totalH+')?'))return;CHAIN=blocks;BASE=base;pruneChain();lastVerify=verifyChain(CHAIN,ID,BASE.hash);lastVerify.height=chainHeight();saveAll();renderChain();tty('[CHAIN] imported · height '+chainHeight());commit({kind:'chain_imported',height:chainHeight(),...stamp()})}catch(err){tty('[CHAIN] import failed · '+err.message);alert('Chain import failed: '+err.message)}})};
+ $id('btnVerifyChain').onclick=()=>{lastVerify=verifyChain(CHAIN,ID,BASE.hash);lastVerify.height=chainHeight();renderChain();tty('[CHAIN] verify · '+(lastVerify.ok?'OK · height '+lastVerify.height:'FAIL at '+lastVerify.failed_at+' · '+lastVerify.reason))};
  $id('btnCopyBtc').onclick=()=>{if(ID&&navigator.clipboard)navigator.clipboard.writeText(btcAddress(ID));tty('[ID] bitcoin address copied · '+btcAddress(ID))};
  const ls=document.createElement('style');ls.textContent='#log{max-height:240px;overflow-y:auto}';document.head.appendChild(ls);
 }
@@ -617,9 +631,9 @@ async function weeklyReport(){
  let text='';
  if(modelReady&&!busy){try{text=await infer('Write Mya\'s weekly greenhouse report to the sysop in 3-4 warm plain sentences using ONLY these computed stats: '+JSON.stringify(stats)+'. Mention what went well, what needs care, and next week\'s focus. No invented numbers.',180)}catch(e){}}
  if(!text)text='Week '+wk+' done, '+(window.__sysopName?__sysopName():'sysop')+'. We used '+(used/1000).toFixed(1)+' L of water and harvested '+harvN+' time(s). '+(best?best.name+' leads at '+Math.round(best.growth*100)+'% growth. ':'')+(worst?worst.name+' needs the most care at '+Math.round(worst.health)+'% health. ':'')+'Weather this week: '+stats.weather+'.'+stats.ops+' Next week I keep soil mid-range and watch the lamp on dark days.';
- const rep={week:wk,stats,text};CUST.reports.push(rep);CUST.week=wk;CUST.weekUsed=S.used;CUST.weekHarv=S.harvests;
- $id('repCount').textContent=CUST.reports.length+' report'+(CUST.reports.length>1?'s':'');const rp=$id('reportsPanel');if(rp)rp.open=true;
- $id('repList').innerHTML=CUST.reports.slice().reverse().map(r=>'<div style="border:1px solid #29434b;border-radius:8px;padding:12px;margin-bottom:10px;background:#0b1920"><div style="color:#39ff14;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.1em">WEEK '+r.week+' REPORT</div><p style="margin:8px 0">'+r.text+'</p><div style="font-size:11px;color:#8ba6ae;font-family:ui-monospace,monospace">Water '+(r.stats.water_ml/1000).toFixed(1)+' L · Harvests '+r.stats.harvests+' · Alive '+r.stats.plants_alive+' · Avg health '+r.stats.avg_health+'% · Score '+r.stats.score+'</div></div>').join('');
+ const rep={week:wk,stats,text};CUST.reports.push(rep);CUST.reportsTotal=(CUST.reportsTotal||0)+1;while(CUST.reports.length>26)CUST.reports.shift();CUST.week=wk;CUST.weekUsed=S.used;CUST.weekHarv=S.harvests;
+ $id('repCount').textContent=CUST.reportsTotal+' report'+(CUST.reportsTotal>1?'s':'')+(CUST.reportsTotal>CUST.reports.length?' · last '+CUST.reports.length+' kept':'');const rp=$id('reportsPanel');if(rp)rp.open=true;
+ $id('repList').innerHTML=CUST.reports.slice(-12).reverse().map(r=>'<div style="border:1px solid #29434b;border-radius:8px;padding:12px;margin-bottom:10px;background:#0b1920"><div style="color:#39ff14;font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.1em">WEEK '+r.week+' REPORT</div><p style="margin:8px 0">'+r.text+'</p><div style="font-size:11px;color:#8ba6ae;font-family:ui-monospace,monospace">Water '+(r.stats.water_ml/1000).toFixed(1)+' L · Harvests '+r.stats.harvests+' · Alive '+r.stats.plants_alive+' · Avg health '+r.stats.avg_health+'% · Score '+r.stats.score+'</div></div>').join('');
  log('WEEKLY REPORT','Week '+wk+' · '+(used/1000).toFixed(1)+' L · '+harvN+' harvests · avg health '+avgH+'%');if(window.__playLine)__playLine('report');tty('[MYA] WEEK '+wk+' REPORT · water '+(used/1000).toFixed(1)+'L · harvests '+harvN+' · avg health '+avgH+'% · score '+S.score);tty('[MYA] '+text);
  say('Weekly report is ready, '+(window.__sysopName?__sysopName():'sysop')+' — week '+wk+' is in my journal below the room.',true);
 }
@@ -1099,7 +1113,7 @@ function marketDayRollover(today){
 function recordSale(l,today){
  const price=MKT.price;let amt=price,note='';
  if(MKT.reputation>65&&Math.random()<0.09){amt+=2;note=' (+CA$2 tip — happy customer)'}
- MKT.sales++;MKT.revenue+=amt;MKT.saleDays.push(today);MKT.saleLog.push({day:today,amt});MKT.salesYesterday++;
+ MKT.sales++;MKT.revenue+=amt;MKT.saleDays.push(today);MKT.saleLog.push({day:today,amt});while(MKT.saleLog.length&&MKT.saleLog[0].day<=today-21)MKT.saleLog.shift();while(MKT.saleDays.length&&MKT.saleDays[0]<=today-21)MKT.saleDays.shift();MKT.salesYesterday++;
  if(ECON.paybackDay){
   if(ECON.split){const half=amt/2;ECON.sats+=Math.round(half/ECON.btcPrice*1e8);ECON.fund+=half}
   else ECON.fund+=amt;
@@ -1806,7 +1820,7 @@ function buildStory(){
  if(habitat)habitat.after(sec);else document.querySelector('main').appendChild(sec);
  $id('storyJournal').onclick=()=>{const l=$id('log');if(l)l.scrollIntoView({behavior:'smooth'})};
  $id('storyExport').onclick=()=>{
-  const data={exported:new Date().toISOString(),story:done,chain:window.__chain?__chain.blocks:[],log:($id('log')||{}).textContent||''};
+  const data={exported:new Date().toISOString(),story:done,chain:window.__chain?{checkpoint:__chain.base,height:__chain.height(),blocks:__chain.blocks}:null,log:($id('log')||{}).textContent||''};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='ceti-winter-protocol-journal.json';a.click();
  };
  $id('storyFree').onclick=()=>{sec.style.display='none';if(window.__say)__say('Free play. The story waits whenever you want it back — refresh to reopen the Winter Protocol.')};
