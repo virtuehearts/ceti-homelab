@@ -1,19 +1,19 @@
 # ceti-homelab
 
+![Mission CETI — Mya tends the herb racks while Toronto sleeps under snow](docs/artwork/hero.webp)
+
 > *Plant something. Sign everything. Own your compute.*
 > — [The Manifesto](MANIFESTO.md), by Jero
 
 **Mission CETI: Keeping Jero's Plants Alive** — a cheap, local-first,
 AI-decided plant watering system built from Temu parts, and the living
 greenhouse simulation that designs, tests, and narrates its 9-zone
-upgrade. The agent runs the greenhouse, sells the herbs,
-pays back its own build cost in about two months, stores half its
-earnings in Bitcoin, and buys its own upgrades.
+upgrade. The agent runs the greenhouse, grows an audience, sells the
+herbs, pays back its own build cost in about two months, stores half
+its earnings in Bitcoin, and buys its own upgrades.
 
 - Live simulation: https://ceti.darknet.ca/plantlab/
 - Part of the CETI project: https://ceti.darknet.ca/ · https://darknet.ca/
-
-![Live habitat with Mya's custodian dialogue](docs/screenshots/01-live-habitat.png)
 
 ## Run it locally (Python, 30 seconds)
 
@@ -61,28 +61,52 @@ it didn't. No Tuya, no vendor cloud. Everything runs on your own iron.
 In the sim, Mya runs the greenhouse as custodian: she adjusts watering
 to weather, temperature, and sunlight, optimizes the six 20 W grow
 lamps for power, prompts you (the sysop) with green action buttons
-when the jug needs refilling or herbs are ready to harvest, sells
-10 g herb units in a simulated marketplace to recoup the build cost,
-and files a weekly report every Day 7. One sim day is three minutes.
+when the jug needs refilling or herbs are ready to harvest, builds a
+following and sells 10 g herb units in a simulated marketplace to
+recoup the build cost, and files a weekly report every Day 7. One sim
+day is three minutes. A pixel-art CETI boot sequence opens the sim —
+at least eight seconds even on fast phones — while the sound engine
+and music load behind it.
 
-### Screenshots
+### The 3D scene
 
-| | |
-|---|---|
-| ![Live habitat](docs/screenshots/01-live-habitat.png) | ![Virtual CETI laptop](docs/screenshots/02-virtual-laptop-console.png) |
-| Live habitat — Window Apartment in CETI World, Mya pops up over the 3D garden with updates and action prompts | The virtual CETI laptop — terminal, Mya/Qwen runtime, telemetry |
-| ![Sound engine rack](docs/screenshots/03-sound-engine-rack.png) | ![regula_core identity](docs/screenshots/04-regula-core-identity.png) |
-| Sound engine — six moods, EMU8000 voices, FX knobs | regula_core identity + signed action chain |
-| ![CETI Workshop](docs/screenshots/06-winter-protocol-top.png) | ![Corner Café](docs/screenshots/07-corner-cafe.png) |
-| CETI Workshop — WebGL back-workshop scene with diagnostic bench, ESP32-C3 board and laptop | Corner Café — herb order counter; tap it to list a harvest to the marketplace |
+![CETI World — Window Apartment, herbs ready to harvest](docs/screenshots/01-3d-scene.png)
 
-![Economy panel: payback, Bitcoin treasury, upgrades](docs/screenshots/05-economy-treasury.png)
+![CETI Workshop — the back-workshop scene](docs/screenshots/02-3d-workshop.png)
+
+CETI World is a native WebGL engine (no libraries, ~11k triangles,
+software fallback when WebGL is unavailable). The three locations are
+real scenes driven by live simulation state: Window Apartment renders
+the racks, CETI Workshop renders the back workshop — diagnostic
+bench, ESP32-C3 board, pump bank and the CETI laptop — and Corner
+Café renders the herb order counter. Everything is tappable: plants,
+board, laptop, reservoir and counter all act on the sim. The engine
+caches its geometry and skips redraws when the camera is still, so
+the scene stays smooth on a phone.
+
+### The interface
+
+![The interface — live habitat first, one-line controls, stats strip](docs/screenshots/03-interface.png)
+
+The habitat leads the page. Below it, simulation controls live on a
+single line and the stats on a slim strip — the page is built to be
+watched, not scrolled. Mya pops up over the 3D garden as a
+visual-novel custodian card with her portrait, spoken lines, and
+green action buttons when she needs you.
+
+### The terminal
+
+![The virtual CETI laptop terminal](docs/screenshots/04-terminal.png)
+
+Inside the sim sits a virtual CETI laptop with a working shell:
+`help`, `status`, `water basil`, `refill`, `/sysopname: WORD`.
+Custodian activity streams into the console as it happens, the
+MYA / QWEN tab is where you chat with the model, and telemetry shows
+the node thinking. On first run Mya greets you by voice and asks
+what name to call you (2–8 letters); your name goes on the shell
+prompt, the chat label, and every spoken line.
 
 ## The simulation in detail
-
-**CETI World (WebGL).** The habitat runs a native WebGL engine (no libraries, ~11k triangles, software fallback when WebGL is unavailable). The three locations are real scenes driven by live simulation state: Window Apartment renders the racks, CETI Workshop renders the back workshop — diagnostic bench, ESP32-C3 board, pump bank and the CETI laptop — and Corner Café renders the herb order counter. Everything is tappable: plants, board, laptop, reservoir and counter all act on the sim.
-
-
 
 **Greenhouse.** 9 herbs (basil, oregano, parsley, mint, thyme,
 cilantro, chives, sage, rosemary) on 3 racks by a Toronto winter
@@ -95,14 +119,9 @@ neglected. XP, operator rank, and a harvest score make it a game.
 lamp levels per tier, climate targets. With the model loaded she
 answers in structured JSON that the sim validates and clamps — the
 model proposes, deterministic code disposes. Without it, a rule
-custodian runs the same policy. Chat with her in the laptop's MYA /
-QWEN tab, or type commands in the terminal (`help`, `status`,
-`water basil`, `refill`, `/sysopname: WORD`).
-
-**Sysop flow.** On first run Mya greets you by voice and asks what
-name to call you (2–8 letters). Tapping her message opens the virtual
-laptop terminal with `/sysopname: ` pre-loaded; your name goes on the
-shell prompt, the chat label, and every spoken line.
+custodian runs the same policy. Her decisions stream into the laptop
+console, and the story panel always names your next step so you
+never have to guess what the game wants.
 
 **Voice.** Mya-03 (a cloned voice rendered with PocketTTS) speaks
 the moments that matter: first-run greeting, "the reservoir is low",
@@ -117,14 +136,16 @@ the music being made:
   style but never loops: detuned saw/square pads through ladder-style
   filters, spiral piano/string phrases through a ping-pong echo, an
   electronic pulse motif, ship-ambience swells. Mood buttons pin a
-  mood; AUTO drifts.
+  mood; AUTO drifts. Notes are scheduled on the audio clock with
+  lookahead, so the soundtrack stays smooth even while the sim works.
 - *Unit 2 — EMU8000.* An AWE32-style emulation modelled on the
-  awebridge project: 32 voices with quietest-first stealing,
-  per-voice resonant lowpass, envelopes, LFOs, reverb/chorus/echo
-  sends, and a live ACTIVE VOICES readout with per-voice envelope
-  levels. The CETI-GM bank (5.38 MB of generated PCM: 3-root grand
-  piano, strings, choirs, bell, pluck, brass, organ, harp, EP, bass)
-  sits in 8 MB of simulated RAM.
+  awebridge project: 32 voices with stealing, per-voice resonant
+  lowpass, envelopes, LFOs, reverb/chorus/echo sends, and a live
+  ACTIVE VOICES readout with per-voice envelope levels. The CETI-GM
+  bank (5.38 MB of generated PCM: 3-root grand piano, strings,
+  choirs, bell, pluck, brass, organ, harp, EP, bass) sits in 8 MB
+  of simulated RAM — and it performs *with* the analog engine:
+  mood-shaped pads, ambient glimmers, spiral echoes and arp runs.
 - *Unit 3 — FX.* Rotary knobs for reverb, chorus, echo feedback,
   echo BPM (tempo-synced dotted-eighth), and master — starting from
   the awebridge defaults (reverb 35%, chorus 28%), persisted between
@@ -136,29 +157,36 @@ and a display-only Bitcoin P2PKH address derived from the same key.
 Save/Load uses ceti-node's exact `identity.dat` JSON. Every sim
 action and every Mya log line is committed as a signed regula_core
 block (SHA256d canonical header, prev-hash chain, CHAMBER_ZERO
-genesis) — export the chain and verify it with ceti-node's own rules;
-tamper with one block and verification fails at that block. The secret
-key never leaves your browser; `identity.dat` is its only backup, so
-treat it like a key.
+genesis) — signing runs on fast Jacobian arithmetic (~3 ms a block),
+commits queue in small slices so the frame never stalls, and the
+browser keeps only the **last 64 blocks loaded** behind a signed
+checkpoint, so weeks of sim time never leak memory. Export the chain
+and verify it with ceti-node's own rules; tamper with one block and
+verification fails at that block. The secret key never leaves your
+browser; `identity.dat` is its only backup, so treat it like a key.
 
-**Marketplace and the road to payback.** Harvested herbs list as
-10 g units at CA$5. Demand is realistic — about one buyer a day,
-sometimes a second, roughly 1 in 7 no-shows — so once the fast
-herbs mature around week 3 the greenhouse earns about CA$30–40 a
-week. Electricity is tracked to the cent (the lamp board optimizes
-hard; a few dollars a month). Revenue minus electricity covers the
-CA$177.37 build cost at about the two-month mark. The economy panel
-shows the net position and a payback ETA from the last 7 days of
-sales.
+**Marketplace and the road to payback.** Sales are emergent, not
+scripted. Daily demand is drawn from your follower count, your
+reputation (which tracks how well the greenhouse is actually run —
+plant health and harvest quality), your ad spend, your price
+(CA$3–9 per 10 g unit, with real price elasticity), and the weather.
+Buyers arrive stochastically; reputation decides no-shows and tips.
+You set a weekly social-media ad budget — spent only from revenue
+already earned — or let Mya manage it, reinvesting a share of weekly
+revenue into audience growth. Run the greenhouse badly and the
+plants die, reputation falls, and demand dies with it. Run it well
+and the fast herbs start earning around week 3, roughly CA$30–50 a
+week, covering the CA$177.37 build cost at about the two-month mark.
+Electricity is tracked to the cent (the lamp board optimizes hard; a
+few dollars a month).
 
 **Winter Protocol story mode.** Five chapters ride on top of the
 sim — Boot sequence, First harvest, Blackout, Neighborhood market,
 Sovereign node — unlocking as the greenhouse actually reaches those
 moments. Mya's story choices have real effects (resilient vs
 high-output growth, riding out a blackout), every chapter is sealed
-on the chain, and the journal exports as JSON. Location cards
-(Window Apartment / CETI Workshop / Corner Café) switch the live
-3D scene — racks, back workshop, or order counter.
+on the chain, the panel always shows your NEXT STEP, and the journal
+exports as JSON.
 
 **Bitcoin treasury and upgrades.** At payback, Mya proposes the
 split: store 50% of earnings in Bitcoin for future CETI projects,
@@ -171,6 +199,8 @@ CO2 + climate kit. Every purchase is a chain block. The greenhouse
 literally buys its own future hardware.
 
 ## The real hardware build
+
+![The workbench — nine pumps, one per zone](docs/artwork/workshop.webp)
 
 Two builds, both Temu-only, both designed to be built cheaply and
 run without any vendor cloud:
@@ -186,6 +216,8 @@ run without any vendor cloud:
   board-controlled 20 W grow lamps. Verified total: **CA$159.94**
   (≈ CA$177.37 with the v1 core and enclosure).
 
+![Mission CETI wiring diagram — ESP32 node, sensors, pumps, reservoir](docs/screenshots/05-esp32-diagram.png)
+
 Safety is enforced in firmware, not trusted to the model: hard pump
 run caps, a rolling 24-hour dose cap, float-switch cutoff,
 sensor-fault no-watering, and pumps that stay off from power-on
@@ -200,6 +232,7 @@ tropical_leafy).
 run_local.py                  local launcher (stdlib only)
 MANIFESTO.md                  why this exists, by Jero
 web/plantlab/index.html       the simulation (single file)
+web/plantlab/boot_overlay.html pixel-art CETI boot intro (source)
 web/plantlab/chain.js         regula_core identity + chain (source)
 web/plantlab/ops.js           custodian ops: voice, lamps, marketplace
 web/plantlab/music_engine.js  six-mood analog synth (source)
@@ -211,6 +244,7 @@ ceti_controller/              CETI Python controller + tests (18/18)
 firmware/                     ESP32 MicroPython (v1 + 9-zone)
 docs/BUILD_PLAN.md            v1 build plan
 docs/SIM_TO_REAL_9ZONE.md     9-zone design + verified Temu prices
+docs/artwork/                 pixel-art artwork used above
 docs/screenshots/             screenshots used above
 ```
 
