@@ -264,6 +264,7 @@ function markMoods(){
 RACK.chordCount=0;RACK.lastChord=null;RACK.glimmers=0;RACK.echoes=0;
 const MOOD_STYLE={
  'Deep Drift':{pad:'choir',bass:'root',glimmer:'bell',glimRate:.5,echo:0,arp:0},
+ 'Star Clouds':{pad:'choir',bass:'root',glimmer:'bell',glimRate:.3,echo:1,arp:0},
  'Spiral':{pad:'strings',bass:'bounce',glimmer:'harp',glimRate:.7,echo:2,arp:1},
  'Pulse':{pad:'pad',bass:'pulse',glimmer:'pluck',glimRate:.4,echo:1,arp:0},
  'Cathedral':{pad:'organ',bass:'root',glimmer:'bell',glimRate:.35,echo:0,arp:0},

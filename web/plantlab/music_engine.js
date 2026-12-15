@@ -37,7 +37,8 @@ function musicStart(){
   {name:'Pulse', chords:[[45,52,57,60],[45,52,57,60],[43,50,55,59],[41,48,53,57]], names:['Am','Am','G','F'], bpm:122, density:.7, bright:1800, motif:'pulse', sub:.8},
   {name:'Cathedral', chords:[[48,55,60,64],[45,52,57,60],[43,50,55,59],[48,55,60,64]], names:['C','Am','G','C'], bpm:72, density:.3, bright:700, motif:'bell', sub:.3},
   {name:'Night Garden', chords:[[46,53,57,62],[44,51,56,60],[43,50,55,62],[45,52,57,64]], names:['Bbmaj7','Abmaj7','G9','Am9'], bpm:84, density:.55, bright:1000, motif:'drift', sub:.45},
-  {name:'Signal', chords:[[45,52,59],[40,47,54],[43,50,57],[45,52,59]], names:['Am','Em','G','Am'], bpm:96, density:.25, bright:1200, motif:'signal', sub:.25}
+  {name:'Signal', chords:[[45,52,59],[40,47,54],[43,50,57],[45,52,59]], names:['Am','Em','G','Am'], bpm:96, density:.25, bright:1200, motif:'signal', sub:.25},
+  {name:'Star Clouds', chords:[[50,57,60,64],[46,53,57,62],[41,48,52,60],[45,52,55,59,64]], names:['Dm9','Bbmaj7','Fmaj7','Am9'], bpm:62, density:.28, bright:650, motif:'drift', sub:.55}
  ];
  let moodIdx=0, moodAuto=true, chordIdx=0, moodUntil=0;
  MUSIC.moods=MOODS.map(m=>m.name);
