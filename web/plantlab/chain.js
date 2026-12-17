@@ -128,18 +128,34 @@ function deriveIdentity(secret,prefix,created){
  const pub=pubFromSecret(secret),h160=hash160(pub),h160hex=hex(h160);
  const pfx=(prefix||'CETI').toUpperCase().slice(0,12);
  const fp12=h160hex.slice(0,12).toUpperCase();
+ const comp=cat(u8([(pub[64]&1)?3:2]),pub.slice(1,33));
+ const hh=hex(sha256(comp));
  return{secret,public:pub,public_hex:hex(pub),node_id:'jn1'+h160hex,prefix:pfx,
   fingerprint:pfx+'-'+fp12.slice(0,4)+'-'+fp12.slice(4,8)+'-'+fp12.slice(8,12),
+  hive_id:'node-'+hh.slice(0,12),
+  hive_fingerprint:'NODE-'+hh.slice(0,16).toUpperCase().match(/.{1,4}/g).join('-'),
   created:created||new Date().toISOString()};
 }
-function identityDict(id){return{scheme:SCHEME,secret:hex(id.secret),public:id.public_hex,node_id:id.node_id,prefix:id.prefix,fingerprint:id.fingerprint,created:id.created}}
+function identityDict(id){return{scheme:SCHEME,secret:hex(id.secret),public:id.public_hex,node_id:id.node_id,prefix:id.prefix,fingerprint:id.fingerprint,hive_id:id.hive_id,hive_fingerprint:id.hive_fingerprint,created:id.created}}
 function identityFromDict(d){
  if(!d||typeof d.secret!=='string')throw new Error('identity.dat: missing secret');
  const secret=unhex(d.secret);if(secret.length!==32)throw new Error('identity.dat: secret must be 32 bytes');
  const id=deriveIdentity(secret,d.prefix,d.created);
  if(d.public&&d.public!==id.public_hex)throw new Error('identity.dat: public key does not match secret');
  if(d.node_id&&d.node_id!==id.node_id)throw new Error('identity.dat: node_id does not match secret');
+ if(d.hive_id&&d.hive_id!==id.hive_id)throw new Error('identity.dat: hive_id does not match secret');
  return id;
+}
+function identityFromCassette(input){
+ let bytes=null;
+ if(input instanceof ArrayBuffer)bytes=new Uint8Array(input);
+ else if(ArrayBuffer.isView(input))bytes=new Uint8Array(input.buffer,input.byteOffset,input.byteLength);
+ if(bytes&&bytes.length===32)return deriveIdentity(bytes.slice());
+ const text=bytes?new TextDecoder().decode(bytes):String(input);
+ const t=text.trim();
+ if(/^[0-9a-fA-F]{64}$/.test(t))return deriveIdentity(unhex(t));
+ let d;try{d=JSON.parse(t)}catch(e){throw new Error('identity.dat: not a cassette (expected JSON, raw 32-byte secret, or hex secret)')}
+ return identityFromDict(d);
 }
 function newIdentity(){while(true){const s=crypto.getRandomValues(new Uint8Array(32));const d=b2i(s);if(d>=1n&&d<N)return deriveIdentity(s)}}
 function signPayload(id,payloadBytes){return hex(ecdsaSign(id.secret,sha256d(payloadBytes)))}
@@ -199,7 +215,7 @@ const stamp=()=>({sim_day:1+Math.floor((window.S?S.h:0)/24),sim_hour:window.S?S.
 let saveTimer=null;
 function saveAll(){flushCommits();try{localStorage.setItem(ID_KEY,JSON.stringify(identityDict(ID)));localStorage.setItem(CHAIN_KEY,JSON.stringify({v:2,base:BASE,blocks:CHAIN}))}catch(e){}}
 function saveSoon(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveAll()},1500)}
-function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:GENESIS_PREV}
+function tipHash(){return CHAIN.length?CHAIN[CHAIN.length-1].block_hash:BASE.hash}
 /* Commits queue and sign in short slices so bursts of log lines never starve
    the audio scheduler or the render loop. Order is preserved. */
 const commitQ=[];let commitTimer=null;
@@ -257,12 +273,12 @@ function buildPanel(){
  if(anchor)anchor.after(sec);else document.querySelector('main').appendChild(sec);
  $id('btnSaveId').onclick=()=>{download('identity.dat',JSON.stringify(identityDict(ID),null,2)+'\n');tty('[ID] identity.dat saved · '+ID.fingerprint);commit({kind:'identity_exported',fingerprint:ID.fingerprint,...stamp()})};
  $id('btnLoadId').onclick=()=>$id('idFile').click();
- $id('idFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const nid=identityFromDict(JSON.parse(t));commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] identity loaded · '+ID.fingerprint);commit({kind:'identity_loaded',fingerprint:ID.fingerprint,...stamp()})}catch(err){tty('[ID] load failed · '+err.message);alert('Identity load failed: '+err.message)}})};
+ $id('idFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(t=>{try{const nid=identityFromCassette(t);commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] identity loaded · '+ID.fingerprint);commit({kind:'identity_loaded',fingerprint:ID.fingerprint,...stamp()})}catch(err){tty('[ID] load failed · '+err.message);alert('Identity load failed: '+err.message)}})};
  $id('btnNewId').onclick=()=>{if(!confirm('Generate a NEW identity? The old key stays valid for old blocks, but new blocks will sign with the new key. Save identity.dat first if you want to keep the old one.'))return;const nid=newIdentity();commit({kind:'identity_rotated',from:ID.fingerprint,to:nid.fingerprint,...stamp()});ID=nid;saveAll();lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[ID] new identity · '+ID.fingerprint)};
- $id('btnExportChain').onclick=()=>{download('ceti-plantlab-chain.json',window.__chain.exportChain());tty('[CHAIN] exported · height '+CHAIN.length)};
+ $id('btnExportChain').onclick=()=>{download('ceti-plantlab-chain.json',window.__chain.exportChain());tty('[CHAIN] exported · height '+chainHeight()+' · last '+CHAIN.length+' blocks + checkpoint #'+BASE.height)};
  $id('btnImportChain').onclick=()=>$id('chainFile').click();
- $id('chainFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const blocks=JSON.parse(t);if(!Array.isArray(blocks))throw new Error('chain file must be a JSON array of blocks');const v=verifyChain(blocks,ID);if(!v.ok)throw new Error('chain invalid at block '+v.failed_at+': '+v.reason);if(!confirm('Replace the local chain with the imported one (height '+blocks.length+')?'))return;CHAIN=blocks;lastVerify=v;saveAll();renderChain();tty('[CHAIN] imported · height '+CHAIN.length);commit({kind:'chain_imported',height:CHAIN.length,...stamp()})}catch(err){tty('[CHAIN] import failed · '+err.message);alert('Chain import failed: '+err.message)}})};
- $id('btnVerifyChain').onclick=()=>{lastVerify=verifyChain(CHAIN,ID);renderChain();tty('[CHAIN] verify · '+(lastVerify.ok?'OK · height '+lastVerify.height:'FAIL at '+lastVerify.failed_at+' · '+lastVerify.reason))};
+ $id('chainFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const parsed=JSON.parse(t);let blocks,base={height:0,hash:GENESIS_PREV};if(Array.isArray(parsed)){blocks=parsed}else if(parsed&&Array.isArray(parsed.blocks)){blocks=parsed.blocks;const cp=parsed.checkpoint||parsed.base;if(cp&&typeof cp.height==='number'&&typeof cp.hash==='string')base={height:cp.height,hash:cp.hash}}else throw new Error('chain file must be a block array or {checkpoint, blocks}');const v=verifyChain(blocks,ID,base.hash);if(!v.ok)throw new Error('chain invalid at block '+v.failed_at+': '+v.reason);const totalH=base.height+blocks.length;if(!confirm('Replace the local chain with the imported one (height '+totalH+')?'))return;CHAIN=blocks;BASE=base;pruneChain();lastVerify=verifyChain(CHAIN,ID,BASE.hash);lastVerify.height=chainHeight();saveAll();renderChain();tty('[CHAIN] imported · height '+chainHeight());commit({kind:'chain_imported',height:chainHeight(),...stamp()})}catch(err){tty('[CHAIN] import failed · '+err.message);alert('Chain import failed: '+err.message)}})};
+ $id('btnVerifyChain').onclick=()=>{lastVerify=verifyChain(CHAIN,ID,BASE.hash);lastVerify.height=chainHeight();renderChain();tty('[CHAIN] verify · '+(lastVerify.ok?'OK · height '+lastVerify.height:'FAIL at '+lastVerify.failed_at+' · '+lastVerify.reason))};
  $id('btnCopyBtc').onclick=()=>{if(ID&&navigator.clipboard)navigator.clipboard.writeText(btcAddress(ID));tty('[ID] bitcoin address copied · '+btcAddress(ID))};
  const ls=document.createElement('style');ls.textContent='#log{max-height:240px;overflow-y:auto}';document.head.appendChild(ls);
 }
@@ -291,5 +307,5 @@ function boot(){
 }
 boot(); /* script sits at body end: DOM above exists, hooks land before custodian init */
 /* test hooks (harmless in production) */
-window.__regula={sha256,sha256d,ripemd160,hash160,pubFromSecret,ecdsaSign,ecdsaVerify,deriveIdentity,identityFromDict,identityDict,makeBlock,verifyChain,canonical,hex,unhex,btcAddress};
+window.__regula={sha256,sha256d,ripemd160,hash160,pubFromSecret,ecdsaSign,ecdsaVerify,deriveIdentity,identityFromDict,identityFromCassette,identityDict,makeBlock,verifyChain,canonical,hex,unhex,btcAddress};
 })();
