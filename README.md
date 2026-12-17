@@ -432,8 +432,9 @@ One substrate runs through the whole family: **regula_core** — a secp256k1 nod
 - **[StoryBlocks](https://github.com/virtuehearts/StoryBlocks)** · [open it](https://ceti.darknet.ca/storyblocks/) — a self-hosted story engine that seals every story block on the same signed ledger, with a branch map of your choices.
 - **[ceti-homelab / plantlab](https://github.com/virtuehearts/ceti-homelab)** (this repo) · [visit the greenhouse](https://ceti.darknet.ca/plantlab/) — Mission CETI: Keeping Jero's Plants Alive — a living greenhouse simulation with a visual-novel custodian and a proof-of-work page.
 - **[Mya04](https://github.com/virtuehearts/Mya04)** · [try the demo](https://ceti.darknet.ca/mya04/) — the SICHI browser agent: a 1,364-pattern AIML archive with local Qwen + LoRAs, running entirely in your browser.
-- **[Labs](https://labs.darknet.ca)** — the CETI family showcase: the four chambers, the artwork, and a live regula_core terminal demo.
+- **[Labs](https://labs.darknet.ca)** — the CETI family showcase: the five chambers, the artwork, and a live regula_core terminal demo.
 - **[Reiki](https://reiki.darknet.ca)** — a healing-room visual novel where Mya receives a five-chapter session, sealed on regula_core; the real Toronto practice is linked from its footer.
+- **[HiveMind // SEAR](https://github.com/virtuehearts/HiveMind)** — portable EMU memory capsules and signed build receipts, Chamber EMU of the family.
 - **[ceti.darknet.ca](https://ceti.darknet.ca)** · [ceti-node page](https://ceti.darknet.ca/ceti-node/) · [donate](https://ceti.darknet.ca/donate.html) — the hub for the whole family, and how to support it (money, hardware, compute, time).
 
 - **Web:** [darknet.ca](https://darknet.ca) · [labs.darknet.ca](https://labs.darknet.ca) · [ceti.darknet.ca](https://ceti.darknet.ca)
