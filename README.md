@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/artwork/beta16_mya_banner.webp" alt="Mya at the JERO-NODE CORE terminal wall — the CETI family of experiments" width="960">
+</p>
+
 # ceti-homelab
 
 ![Mission CETI — Mya tends the herb racks while Toronto sleeps under snow](docs/artwork/hero.webp)
@@ -99,6 +103,16 @@ single line and the stats on a slim strip — the page is built to be
 watched, not scrolled. Mya pops up over the 3D garden as a
 visual-novel custodian card with her portrait, spoken lines, and
 green action buttons when she needs you.
+
+Fresh from the live greenhouse (2026-12-16):
+
+![Live habitat on a phone — Mya greets the new sysop (live build)](docs/screenshots/family-greenhouse-phone.png)
+
+![Custodian narration over the habitat — "Chives is driest at 37%" (live build)](docs/screenshots/family-vn-phone.png)
+
+![The CETI mini-laptop sealing chain blocks live (live build)](docs/screenshots/family-chain-terminal.png)
+
+![Live habitat on desktop (live build)](docs/screenshots/family-greenhouse-desktop.png)
 
 ### The terminal
 
@@ -365,18 +379,65 @@ The roadmap:
 
 ## Proof of work
 
-- CETI node: https://github.com/virtuehearts/ceti-node
-- CETI: https://ceti.darknet.ca/
-- darknet.ca (since 2002): https://darknet.ca/
-- SEAR: https://darknet.ca/sear.html
+The full measured proof lives on its own page — **[How we made it
+small, and fast](https://ceti.darknet.ca/plantlab/optimize)** — with
+benchmarks that run live on your device. Headline numbers, each
+measured, none scripted:
+
+- **Chain that verifies in the browser** — every sim action seals a
+  signed regula_core block; the browser keeps a 64-block window
+  behind a signed checkpoint and verification walks it link by link
+  (tamper with one block and verification fails at that block).
+  Signing: 44.9 ms → 3.4 ms (Jacobian arithmetic + fixed-base
+  table), commits in 6 ms slices so the frame never waits.
+  ([chain.js](web/plantlab/chain.js), [optimize page](https://ceti.darknet.ca/plantlab/optimize))
+- **Marketplace payback** — sales are emergent (follower count,
+  reputation from actual plant health, price elasticity, weather):
+  run the greenhouse well and fast herbs earn ~CA$30–50/week from
+  week 3, covering the CA$177.37 build cost at about the two-month
+  mark; run it badly and demand dies with the plants. (playtested;
+  see the marketplace section above)
+- **Sound engine** — seven moods (Deep Drift, Spiral, Pulse,
+  Cathedral, Night Garden, Signal, Star Clouds) on an analog synth
+  + EMU8000 layer, audio-clock scheduling with 1.4 s lookahead:
+  zero late scheduled events across full test runs.
+  ([music_engine.js](web/plantlab/music_engine.js))
+- **VN storyteller** — Mya narrates RenPy-style over the 3D habitat;
+  chapter scenes seal on the chain; local Qwen writes her narration
+  from live telemetry when loaded, templated lines otherwise —
+  every narration sealed either way. ([story.js](web/plantlab/story.js))
+- **One file** — 747,960 B (458,535 B gzipped) for game + engine +
+  chain + soundfont; 39 Mya-03 voice clips at 967,275 B.
+  ([optimize page](https://ceti.darknet.ca/plantlab/optimize))
 
 Built by Jero (virtuehearts) with Mya. The plants, regrettably, were
 dying. Now they have a custodian — and the custodian has a treasury.
 
 *Plant something. Sign everything. Own your compute.*
 
-## The CETI family
+## The CETI family of experiments
 
-<img src="docs/artwork/ceti-family.webp" width="420" alt="Mya at the JERO-NODE CORE — one core reflected in every chamber">
+<p align="center">
+  <img src="docs/artwork/ceti-family.webp" alt="Mya before the infinite mirrors at the JERO-NODE CORE — the CETI family" width="720">
+</p>
 
-*Mya at the JERO-NODE CORE: one core, reflected in every chamber. The mirrors check each other.*
+<p align="center"><em>The CETI family — Mya before the infinite mirrors at the JERO-NODE CORE. Artwork produced with a custom model via MGPU.</em></p>
+
+CETI is built by **darknet.ca labs** — the lab behind darknet.ca, running since 2002. The lab's home is **[darknet.ca](https://darknet.ca)** (and **[labs.darknet.ca](https://labs.darknet.ca)**), and CETI lives at **[ceti.darknet.ca](https://ceti.darknet.ca)** — the CETI page, the [donate page](https://ceti.darknet.ca/donate.html), and the [infrastructure page](https://ceti.darknet.ca/infrastructure).
+
+One substrate runs through the whole family: **regula_core** — a secp256k1 node identity (`identity.dat`) and a signed, hash-chained ledger with 64-block checkpoints. The same identity and ledger format carries across every chamber below, so a story sealed in one verifies in another.
+
+- **[ceti-node](https://github.com/virtuehearts/ceti-node)** — the sovereign local-first agent node: Hub, Mya agent, Community chain, discovery network, and the CETI code engineering console.
+- **[Jero Terminal](https://github.com/virtuehearts/jero-terminal)** · [play it](https://ceti.darknet.ca/jero-terminal/) — a 14-day-locked terminal story where Mya guides Jero through five endings; every run seals on regula_core.
+- **[StoryBlocks](https://github.com/virtuehearts/StoryBlocks)** · [open it](https://ceti.darknet.ca/storyblocks/) — a self-hosted story engine that seals every story block on the same signed ledger, with a branch map of your choices.
+- **[ceti-homelab / plantlab](https://github.com/virtuehearts/ceti-homelab)** (this repo) · [visit the greenhouse](https://ceti.darknet.ca/plantlab/) — Mission CETI: Keeping Jero's Plants Alive — a living greenhouse simulation with a visual-novel custodian and a proof-of-work page.
+- **[Mya04](https://github.com/virtuehearts/Mya04)** · [try the demo](https://ceti.darknet.ca/mya04/) — the SICHI browser agent: a 1,364-pattern AIML archive with local Qwen + LoRAs, running entirely in your browser.
+- **[Labs](https://labs.darknet.ca)** — the CETI family showcase: the four chambers, the artwork, and a live regula_core terminal demo.
+- **[Reiki](https://reiki.darknet.ca)** — a healing-room visual novel where Mya receives a five-chapter session, sealed on regula_core; the real Toronto practice is linked from its footer.
+- **[ceti.darknet.ca](https://ceti.darknet.ca)** · [ceti-node page](https://ceti.darknet.ca/ceti-node/) · [donate](https://ceti.darknet.ca/donate.html) — the hub for the whole family, and how to support it (money, hardware, compute, time).
+
+- **Web:** [darknet.ca](https://darknet.ca) · [labs.darknet.ca](https://labs.darknet.ca) · [ceti.darknet.ca](https://ceti.darknet.ca)
+- **X:** the original handle is [@darknet_ca](https://x.com/darknet_ca) (since 2008); the new one is [@virtue_hearts](https://x.com/virtue_hearts)
+- **Email:** admin@darknet.ca — for joining the team, sponsoring, donating hardware or cloud, beta testing, or anything else
+
+Own the machine, own the data, own the mind. Sovereign AI, from Canada, on your own iron. Welcome to the network.
