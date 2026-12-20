@@ -275,7 +275,7 @@ web/plantlab/rack.js          sound engine rack + EMU8000 emulation (source)
 web/plantlab/world_engine.js  CETI World WebGL scenes (source)
 web/plantlab/story.js         Winter Protocol story mode (source)
 web/plantlab/audio/*.mp3      Mya-03 voice clips (39)
-ceti_controller/              CETI Python controller + tests (18/18)
+ceti_controller/              CETI Python controller + regula_core sealing + tests (30/30)
 firmware/                     ESP32 MicroPython (v1 + 9-zone)
 docs/BUILD_PLAN.md            v1 build plan
 docs/SIM_TO_REAL_9ZONE.md     9-zone design + verified Temu prices
@@ -288,6 +288,29 @@ Run the controller tests:
 ```bash
 python3 -m pytest ceti_controller/   # or: python3 -m unittest discover ceti_controller
 ```
+
+### The physical controller seals into regula_core
+
+The Python controller does not keep ordinary JSONL logs. Every sensor
+reading and every decision — dose, wait, or alert — is sealed as a
+signed regula_core block (`ceti_controller/regula_core.py`, stdlib
+only): secp256k1 identity from an `identity.dat` data cassette, the
+same CRegulaBlock format the browser chambers verify, a 64-block
+window folded into a checkpoint. The HTTP response carries the seal
+receipt (height + block hash), and sealing never blocks watering: if
+the ledger write fails, the decision still goes out, marked unsealed
+with the error named.
+
+```bash
+python3 ceti_controller/plant_controller.py --port 8791 --ledger ledger.json
+python3 ceti_controller/regula_core.py verify ledger.json
+# regula_core: OK · block ledger: OK · height N · tip … · foreign 0
+```
+
+Cross-verified both ways: a ledger sealed by the Python controller
+verifies under the chambers' JavaScript `verifyChain` (same tip,
+signatures valid), and a JS-sealed ledger verifies under the Python
+module. The same `identity.dat` opens every chamber.
 
 
 ## Proof of work // sim-to-real build
