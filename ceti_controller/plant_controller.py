@@ -3,9 +3,14 @@
 
 CETI side of the watering unit. The ESP32 node sends sensor readings here;
 CETI decides (math in Python, never the LLM) and returns a bounded dose
-command. Every reading and decision is logged as JSONL with provenance.
+command. Every reading and decision is sealed into regula_core — a
+signed, hash-linked ledger (ledger.json) under the controller's
+identity.dat data cassette, the same format the CETI chambers verify.
+The response carries the seal receipt (height + block hash). An
+optional --log mirrors records to JSONL for debugging; the ledger is
+the record.
 
-Run:  python3 plant_controller.py --port 8791 --log readings.jsonl
+Run:  python3 plant_controller.py --port 8791 --ledger ledger.json
 Node POSTs JSON to /plant/reading, e.g.:
   {"node_id": "plant-01", "ts": 1734110000, "pots": [
       {"pot_id": "pot-1", "moisture_adc": 2400}],
@@ -18,9 +23,14 @@ Response:
 
 import argparse
 import json
+import os
+import sys
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import regula_core  # noqa: E402
 
 try:
     from zoneinfo import ZoneInfo
@@ -250,7 +260,12 @@ class Controller:
 
 
 # ------------------------------------------------------------------- HTTP I/O
-def make_handler(controller, log_path):
+def make_handler(controller, ledger=None, mirror_jsonl=None):
+    """HTTP handler: decide, seal the record into regula_core, reply.
+
+    Sealing never blocks watering safety: if the ledger write fails the
+    decision still goes out, marked sealed=None with the error named.
+    """
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # keep console quiet
             pass
@@ -268,12 +283,23 @@ def make_handler(controller, log_path):
                 self.end_headers()
                 return
             decision = controller.decide(reading)
-            record = {"ts": time.time(), "reading": reading,
-                      "decision": decision, "source": "ceti-plant-controller"}
-            if log_path:
-                with open(log_path, "a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(record) + "\n")
-            body = json.dumps(decision).encode()
+            record = {"kind": "plant_reading", "ts": time.time(),
+                      "reading": reading, "decision": decision,
+                      "source": "ceti-plant-controller"}
+            response = dict(decision)
+            if ledger is not None:
+                try:
+                    response["sealed"] = ledger.seal(record)
+                except Exception as exc:  # seal loudly, water anyway
+                    response["sealed"] = None
+                    response["seal_error"] = f"{type(exc).__name__}: {exc}"
+            if mirror_jsonl:
+                try:
+                    with open(mirror_jsonl, "a", encoding="utf-8") as fh:
+                        fh.write(json.dumps(record) + "\n")
+                except OSError:
+                    pass
+            body = json.dumps(response).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -287,7 +313,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8791)
     parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--log", default="readings.jsonl")
+    parser.add_argument("--ledger", default="ledger.json",
+                        help="regula_core ledger file (the record)")
+    parser.add_argument("--identity", default=None,
+                        help="identity.dat cassette "
+                             "(default: beside the ledger)")
+    parser.add_argument("--log", default=None,
+                        help="optional JSONL mirror for debugging")
     parser.add_argument("--zones", action="store_true",
                         help="9-zone herb lab profiles + valve map")
     args = parser.parse_args()
@@ -295,10 +327,25 @@ def main():
         controller = Controller(profiles=zone_profiles(), valves=ZONE_VALVES)
     else:
         controller = Controller()
-    server = ThreadingHTTPServer((args.host, args.port),
-                                 make_handler(controller, args.log))
+    identity_path = args.identity or os.path.join(
+        os.path.dirname(os.path.abspath(args.ledger)), "identity.dat")
+    ident = regula_core.load_or_create_identity(identity_path)
+    ledger = regula_core.Ledger(args.ledger, ident)
+    check = ledger.verify()
+    if not check["ok"]:
+        print(f"WARNING: ledger verify failed at block "
+              f"{check['failed_at']} ({check['reason']}) — "
+              "sealing continues on the existing tip")
+    ledger.seal({"kind": "controller_start", "ts": time.time(),
+                 "zones": bool(args.zones),
+                 "pots": sorted(controller.profiles),
+                 "node_id": ident.node_id})
+    server = ThreadingHTTPServer(
+        (args.host, args.port),
+        make_handler(controller, ledger, args.log))
     print(f"CETI plant controller on {args.host}:{args.port} "
-          f"(POST /plant/reading, log={args.log})")
+          f"(POST /plant/reading, ledger={args.ledger}, "
+          f"node={ident.node_id}, height={ledger.height})")
     server.serve_forever()
 
 
